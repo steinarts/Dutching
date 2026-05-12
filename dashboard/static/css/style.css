@@ -1,0 +1,135 @@
+/* ── Dutching Dashboard — Custom Dark Theme ─────────────────────────────── */
+
+:root {
+  --dd-bg:          #0d1117;
+  --dd-surface:     #161b22;
+  --dd-surface-2:   #21262d;
+  --dd-border:      #30363d;
+  --dd-text:        #e6edf3;
+  --dd-muted:       #8b949e;
+  --dd-green:       #3fb950;
+  --dd-red:         #f85149;
+  --dd-yellow:      #d29922;
+  --dd-blue:        #58a6ff;
+  --dd-purple:      #bc8cff;
+}
+
+/* ── Base ────────────────────────────────────────────────────────────────── */
+
+html, body {
+  background-color: var(--dd-bg);
+  color: var(--dd-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 0.9rem;
+}
+
+/* ── Navbar ──────────────────────────────────────────────────────────────── */
+
+.navbar {
+  background-color: var(--dd-surface) !important;
+}
+
+/* ── Cards ───────────────────────────────────────────────────────────────── */
+
+.card {
+  background-color: var(--dd-surface);
+  border-color: var(--dd-border) !important;
+}
+
+.card-header {
+  background-color: var(--dd-surface-2);
+  border-bottom-color: var(--dd-border);
+  font-size: 0.85rem;
+  padding-block: 0.5rem;
+}
+
+/* ── Tables ──────────────────────────────────────────────────────────────── */
+
+.table-dark {
+  --bs-table-bg: var(--dd-surface);
+  --bs-table-hover-bg: var(--dd-surface-2);
+  font-size: 0.82rem;
+}
+
+.table th[data-col] {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.table th[data-col]:hover {
+  color: var(--dd-blue);
+}
+
+/* ── Alert badges ────────────────────────────────────────────────────────── */
+
+.alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-width: 1px;
+  border-style: solid;
+}
+
+.alert-pill.ok {
+  background: rgba(63, 185, 80, 0.12);
+  border-color: var(--dd-green);
+  color: var(--dd-green);
+}
+
+.alert-pill.warn {
+  background: rgba(210, 153, 34, 0.15);
+  border-color: var(--dd-yellow);
+  color: var(--dd-yellow);
+}
+
+.alert-pill.error {
+  background: rgba(248, 81, 73, 0.15);
+  border-color: var(--dd-red);
+  color: var(--dd-red);
+}
+
+/* ── Metric values ───────────────────────────────────────────────────────── */
+
+.positive { color: var(--dd-green) !important; }
+.negative { color: var(--dd-red)   !important; }
+.neutral  { color: var(--dd-muted) !important; }
+
+/* ── Period toggle ───────────────────────────────────────────────────────── */
+
+.btn-check:checked + .btn-outline-primary {
+  background-color: var(--dd-blue);
+  border-color: var(--dd-blue);
+  color: var(--dd-bg);
+}
+
+/* ── Canvas charts ───────────────────────────────────────────────────────── */
+
+canvas {
+  max-width: 100%;
+}
+
+/* ── Modal ───────────────────────────────────────────────────────────────── */
+
+.modal-content {
+  background-color: var(--dd-surface) !important;
+}
+
+/* ── Scrollable tables ───────────────────────────────────────────────────── */
+
+.table-responsive {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+/* ── Spinner ─────────────────────────────────────────────────────────────── */
+
+.spinner-row {
+  display: flex;
+  justify-content: center;
+  padding: 1rem 0;
+}

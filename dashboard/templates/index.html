@@ -1,0 +1,538 @@
+{% extends "base.html" %}
+
+{% block title %}Dutching Dashboard{% endblock %}
+
+{% block content %}
+
+<!-- ── Alerts row ──────────────────────────────────────────────────────────── -->
+<section aria-label="System health alerts" class="mb-3">
+  <div id="alerts-row" class="d-flex flex-wrap gap-2 align-items-center">
+    <span class="text-secondary small"><i class="bi bi-activity me-1"></i>Loading alerts…</span>
+  </div>
+</section>
+
+<!-- ── Period selector ────────────────────────────────────────────────────── -->
+<section aria-label="Performance period selector" class="mb-3">
+  <div class="btn-group" role="group" aria-label="Performance period">
+    <input type="radio" class="btn-check" name="period" id="p7d"  value="7d"  autocomplete="off">
+    <label class="btn btn-outline-primary btn-sm" for="p7d">7 days</label>
+
+    <input type="radio" class="btn-check" name="period" id="p30d" value="30d" autocomplete="off">
+    <label class="btn btn-outline-primary btn-sm" for="p30d">30 days</label>
+
+    <input type="radio" class="btn-check" name="period" id="pall" value="all" autocomplete="off" checked>
+    <label class="btn btn-outline-primary btn-sm" for="pall">All time</label>
+  </div>
+</section>
+
+<!-- ── Performance cards ──────────────────────────────────────────────────── -->
+<section aria-label="Performance summary" class="mb-4">
+  <div class="row g-3" id="perf-cards">
+
+    <!-- Findings card -->
+    <div class="col-12 col-md-6 col-xl-4">
+      <div class="card h-100 border-secondary">
+        <div class="card-header d-flex align-items-center gap-2">
+          <i class="bi bi-search text-info"></i>
+          <strong>Findings</strong>
+        </div>
+        <div class="card-body">
+          <div class="row row-cols-2 g-2" id="findings-stats">
+            <div class="col"><span class="text-secondary small">Total</span><br>
+              <span class="fs-5 fw-bold" id="f-total">–</span></div>
+            <div class="col"><span class="text-secondary small">Evaluable</span><br>
+              <span class="fs-5 fw-bold" id="f-eval">–</span></div>
+            <div class="col"><span class="text-secondary small">Hit %</span><br>
+              <span class="fs-5 fw-bold" id="f-hit">–</span></div>
+            <div class="col"><span class="text-secondary small">ROI</span><br>
+              <span class="fs-5 fw-bold" id="f-roi">–</span></div>
+            <div class="col"><span class="text-secondary small">P/L (units)</span><br>
+              <span class="fs-5 fw-bold" id="f-pl">–</span></div>
+            <div class="col"><span class="text-secondary small">Mean edge</span><br>
+              <span class="fs-5 fw-bold" id="f-edge">–</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Value bets card -->
+    <div class="col-12 col-md-6 col-xl-4">
+      <div class="card h-100 border-secondary">
+        <div class="card-header d-flex align-items-center gap-2">
+          <i class="bi bi-lightning-charge text-warning"></i>
+          <strong>Value Bets</strong>
+        </div>
+        <div class="card-body">
+          <div class="row row-cols-2 g-2">
+            <div class="col"><span class="text-secondary small">Total</span><br>
+              <span class="fs-5 fw-bold" id="vb-total">–</span></div>
+            <div class="col"><span class="text-secondary small">Evaluable</span><br>
+              <span class="fs-5 fw-bold" id="vb-eval">–</span></div>
+            <div class="col"><span class="text-secondary small">Hit %</span><br>
+              <span class="fs-5 fw-bold" id="vb-hit">–</span></div>
+            <div class="col"><span class="text-secondary small">ROI</span><br>
+              <span class="fs-5 fw-bold" id="vb-roi">–</span></div>
+            <div class="col"><span class="text-secondary small">P/L (units)</span><br>
+              <span class="fs-5 fw-bold" id="vb-pl">–</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CLV summary card -->
+    <div class="col-12 col-md-6 col-xl-4">
+      <div class="card h-100 border-secondary">
+        <div class="card-header d-flex align-items-center gap-2">
+          <i class="bi bi-bar-chart-line text-success"></i>
+          <strong>CLV Summary</strong>
+        </div>
+        <div class="card-body">
+          <div class="row row-cols-2 g-2">
+            <div class="col"><span class="text-secondary small">With CLV</span><br>
+              <span class="fs-5 fw-bold" id="clv-count">–</span></div>
+            <div class="col"><span class="text-secondary small">Avg CLV</span><br>
+              <span class="fs-5 fw-bold" id="clv-avg">–</span></div>
+            <div class="col"><span class="text-secondary small">Positive CLV %</span><br>
+              <span class="fs-5 fw-bold" id="clv-pos">–</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /row -->
+</section>
+
+<!-- ── Charts row ─────────────────────────────────────────────────────────── -->
+<section aria-label="Charts" class="mb-4">
+  <div class="row g-3">
+
+    <div class="col-12 col-xl-7">
+      <div class="card border-secondary">
+        <div class="card-header">
+          <i class="bi bi-graph-up me-1"></i>Bankroll Over Time
+        </div>
+        <div class="card-body">
+          <canvas id="bankrollChart" height="220" role="img"
+                  aria-label="Bankroll over time chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-xl-5">
+      <div class="card border-secondary">
+        <div class="card-header">
+          <i class="bi bi-bullseye me-1"></i>Edge Calibration
+        </div>
+        <div class="card-body">
+          <canvas id="calibrationChart" height="220" role="img"
+                  aria-label="Edge calibration chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ── Per-market table ───────────────────────────────────────────────────── -->
+<section aria-label="Per-market breakdown" class="mb-4">
+  <div class="card border-secondary">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span><i class="bi bi-table me-1"></i>Per Market Type</span>
+      <span class="badge bg-secondary" id="mkt-badge"></span>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-dark table-hover table-sm mb-0 sortable-table"
+               id="market-table" aria-label="Performance by market type">
+          <thead>
+            <tr>
+              <th scope="col" data-col="market_type">Market <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="evaluable">Evaluable <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="wins">Wins <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="hit_rate">Hit % <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="roi">ROI <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="pl_units">P/L (units) <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody id="market-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Per-league table ───────────────────────────────────────────────────── -->
+<section aria-label="Per-league breakdown" class="mb-4">
+  <div class="card border-secondary">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span><i class="bi bi-flag me-1"></i>Per League</span>
+      <span class="badge bg-secondary" id="league-badge"></span>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-dark table-hover table-sm mb-0 sortable-table"
+               id="league-table" aria-label="Performance by league">
+          <thead>
+            <tr>
+              <th scope="col" data-col="competition_code">League <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="total">Total <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="evaluable">Evaluable <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="wins">Wins <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="hit_rate">Hit % <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="roi">ROI <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="pl_units">P/L (units) <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col" data-col="avg_goals">Avg Goals <i class="bi bi-arrow-down-up"></i></th>
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody id="league-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── OU 2.5 analyse ─────────────────────────────────────────────────────── -->
+<section aria-label="OU 2.5 analyse" class="mb-4">
+  <div class="card border-secondary">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span><i class="bi bi-bar-chart-line me-1"></i>OU Analyse</span>
+      <span class="badge bg-secondary" id="ou-badge"></span>
+    </div>
+    <div class="card-body">
+
+      <!-- Sub-table headers as nav tabs -->
+      <ul class="nav nav-tabs mb-3" id="ou-tabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active" id="ou-tab-edge" data-bs-toggle="tab"
+                  data-bs-target="#ou-pane-edge" type="button" role="tab"
+                  aria-controls="ou-pane-edge" aria-selected="true">Edge bucket</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="ou-tab-odds" data-bs-toggle="tab"
+                  data-bs-target="#ou-pane-odds" type="button" role="tab"
+                  aria-controls="ou-pane-odds" aria-selected="false">Odds bucket</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="ou-tab-league" data-bs-toggle="tab"
+                  data-bs-target="#ou-pane-league" type="button" role="tab"
+                  aria-controls="ou-pane-league" aria-selected="false">Liga</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="ou-tab-dir" data-bs-toggle="tab"
+                  data-bs-target="#ou-pane-dir" type="button" role="tab"
+                  aria-controls="ou-pane-dir" aria-selected="false">Over / Under</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="ou-tab-method" data-bs-toggle="tab"
+                  data-bs-target="#ou-pane-method" type="button" role="tab"
+                  aria-controls="ou-pane-method" aria-selected="false">Poisson / Dutch</button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="ou-tab-line" data-bs-toggle="tab"
+                  data-bs-target="#ou-pane-line" type="button" role="tab"
+                  aria-controls="ou-pane-line" aria-selected="false">Linje (1.5/2.5/3.5)</button>
+        </li>
+      </ul>
+
+      <div class="tab-content" id="ou-tab-content">
+        <!-- Each pane shares the same table template -->
+        <div class="tab-pane fade show active" id="ou-pane-edge" role="tabpanel" aria-labelledby="ou-tab-edge">
+          <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm mb-0 sortable-table" id="ou-table-edge" aria-label="OU 2.5 edge bucket">
+              <thead><tr>
+                <th scope="col" data-col="bucket">Bucket <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n">Total <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n_eval">Eval <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="wins">Wins <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="hit_rate">Hit % <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="roi">ROI <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="pl_units">P/L <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_odds">Snitt odds <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_edge">Snitt edge <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_goals">Snitt mål <i class="bi bi-arrow-down-up"></i></th>
+              </tr></thead>
+              <tbody id="ou-tbody-edge"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="ou-pane-odds" role="tabpanel" aria-labelledby="ou-tab-odds">
+          <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm mb-0 sortable-table" id="ou-table-odds" aria-label="OU 2.5 odds bucket">
+              <thead><tr>
+                <th scope="col" data-col="bucket">Bucket <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n">Total <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n_eval">Eval <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="wins">Wins <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="hit_rate">Hit % <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="roi">ROI <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="pl_units">P/L <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_odds">Snitt odds <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_edge">Snitt edge <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_goals">Snitt mål <i class="bi bi-arrow-down-up"></i></th>
+              </tr></thead>
+              <tbody id="ou-tbody-odds"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="ou-pane-league" role="tabpanel" aria-labelledby="ou-tab-league">
+          <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm mb-0 sortable-table" id="ou-table-league" aria-label="OU 2.5 league">
+              <thead><tr>
+                <th scope="col" data-col="bucket">Liga <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n">Total <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n_eval">Eval <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="wins">Wins <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="hit_rate">Hit % <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="roi">ROI <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="pl_units">P/L <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_odds">Snitt odds <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_edge">Snitt edge <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_goals">Snitt mål <i class="bi bi-arrow-down-up"></i></th>
+              </tr></thead>
+              <tbody id="ou-tbody-league"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="ou-pane-dir" role="tabpanel" aria-labelledby="ou-tab-dir">
+          <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm mb-0 sortable-table" id="ou-table-dir" aria-label="OU 2.5 direction">
+              <thead><tr>
+                <th scope="col" data-col="bucket">Retning <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n">Total <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n_eval">Eval <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="wins">Wins <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="hit_rate">Hit % <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="roi">ROI <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="pl_units">P/L <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_odds">Snitt odds <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_edge">Snitt edge <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_goals">Snitt mål <i class="bi bi-arrow-down-up"></i></th>
+              </tr></thead>
+              <tbody id="ou-tbody-dir"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="ou-pane-method" role="tabpanel" aria-labelledby="ou-tab-method">
+          <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm mb-0 sortable-table" id="ou-table-method" aria-label="OU 2.5 method">
+              <thead><tr>
+                <th scope="col" data-col="bucket">Metode <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n">Total <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n_eval">Eval <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="wins">Wins <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="hit_rate">Hit % <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="roi">ROI <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="pl_units">P/L <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_odds">Snitt odds <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_edge">Snitt edge <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_goals">Snitt mål <i class="bi bi-arrow-down-up"></i></th>
+              </tr></thead>
+              <tbody id="ou-tbody-method"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="tab-pane fade" id="ou-pane-line" role="tabpanel" aria-labelledby="ou-tab-line">
+          <div class="table-responsive">
+            <table class="table table-dark table-hover table-sm mb-0 sortable-table" id="ou-table-line" aria-label="OU linje">
+              <thead><tr>
+                <th scope="col" data-col="bucket">Linje <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n">Total <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="n_eval">Eval <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="wins">Wins <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="hit_rate">Hit % <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="roi">ROI <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="pl_units">P/L <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_odds">Snitt odds <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_edge">Snitt edge <i class="bi bi-arrow-down-up"></i></th>
+                <th scope="col" data-col="avg_goals">Snitt mål <i class="bi bi-arrow-down-up"></i></th>
+              </tr></thead>
+              <tbody id="ou-tbody-line"></tbody>
+            </table>
+          </div>
+        </div>
+      </div><!-- /.tab-content -->
+    </div>
+  </div>
+</section>
+
+<!-- ── Upcoming matches ───────────────────────────────────────────────────── -->
+<section aria-label="Upcoming matches" class="mb-4">
+  <div class="card border-secondary">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span><i class="bi bi-calendar-event me-1"></i>Upcoming</span>
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-secondary" id="btn-toggle-history"
+                aria-pressed="false" title="Vis siste 7 dagers historikk">
+          <i class="bi bi-clock-history me-1"></i>Historikk
+        </button>
+        <span class="badge bg-primary" id="upcoming-badge"></span>
+      </div>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-dark table-hover table-sm mb-0"
+               id="upcoming-table" aria-label="Upcoming matches and bets">
+          <thead>
+            <tr>
+              <th scope="col">Type</th>
+              <th scope="col">Start</th>
+              <th scope="col">Event</th>
+              <th scope="col">Market</th>
+              <th scope="col">Selection</th>
+              <th scope="col">Odds</th>
+              <th scope="col">Edge</th>
+              <th scope="col" title="Negative Binomial edge / dispersion. Lower k = fatter tails. Filter idea: edgeNb≥+5% AND k≥10 lifted historic ROI from −12% to +11%.">EdgeNb / k</th>
+              <th scope="col">Score</th>
+              <th scope="col">Result</th>
+              <th scope="col">Class</th>
+              <th scope="col">λH / λA</th>
+              <th scope="col">Odds history</th>
+            </tr>
+          </thead>
+          <tbody id="upcoming-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Odds history modal ─────────────────────────────────────────────────── -->
+<div class="modal fade" id="oddsModal" tabindex="-1"
+     aria-labelledby="oddsModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content bg-dark border-secondary">
+      <div class="modal-header border-secondary">
+        <h5 class="modal-title" id="oddsModalLabel">
+          <i class="bi bi-clock-history me-1"></i>Odds history
+        </h5>
+        <button type="button" class="btn-close btn-close-white"
+                data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div id="odds-toggles" class="d-flex flex-wrap gap-2 mb-3" role="group"
+             aria-label="Toggle odds lines"></div>
+        <canvas id="oddsHistoryChart" height="250" role="img"
+                aria-label="Odds movement chart"></canvas>
+        <p class="text-secondary small mt-2 mb-0" id="odds-event-name"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── League markets drill-down modal ──────────────────────────────────────── -->
+<div class="modal fade" id="leagueMarketsModal" tabindex="-1"
+     aria-labelledby="leagueMarketsLabel" aria-hidden="true">
+  <div class="modal-dialog modal-md modal-dialog-centered">
+    <div class="modal-content bg-dark border-secondary">
+      <div class="modal-header border-secondary py-2">
+        <h5 class="modal-title" id="leagueMarketsLabel">Markets</h5>
+        <button type="button" class="btn-close btn-close-white"
+                data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-0">
+        <table class="table table-dark table-hover table-sm mb-0"
+               aria-label="Market breakdown for league">
+          <thead>
+            <tr>
+              <th>Market</th>
+              <th>Evaluable</th>
+              <th>Wins</th>
+              <th>Hit %</th>
+              <th>ROI</th>
+              <th>P/L (units)</th>
+            </tr>
+          </thead>
+          <tbody id="league-markets-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Match list drill-down modal ──────────────────────────────────────────── -->
+<div class="modal fade" id="matchListModal" tabindex="-1"
+     aria-labelledby="matchListLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content bg-dark border-secondary">
+      <div class="modal-header border-secondary py-2">
+        <h5 class="modal-title" id="matchListLabel">Kamper</h5>
+        <button type="button" class="btn-close btn-close-white"
+                data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-0">
+        <table class="table table-dark table-sm mb-0" aria-label="Individual matches">
+          <thead>
+            <tr>
+              <th>Dato</th>
+              <th>Kamp</th>
+              <th>Utvalg</th>
+              <th>Odds</th>
+              <th>Edge</th>
+              <th>Score</th>
+              <th>Res.</th>
+            </tr>
+          </thead>
+          <tbody id="match-list-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Segment chart popup ───────────────────────────────────────────────── -->
+<div class="modal fade" id="segmentChartModal" tabindex="-1"
+     aria-labelledby="segmentChartLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content bg-dark border-secondary">
+      <div class="modal-header border-secondary py-2">
+        <h5 class="modal-title" id="segmentChartLabel">P/L &amp; Rolling ROI</h5>
+        <button type="button" class="btn-close btn-close-white"
+                data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <!-- Stats row -->
+        <div class="row row-cols-2 row-cols-sm-5 g-2 mb-3 small text-center" id="seg-stats-row">
+          <div class="col"><span class="text-secondary">Evaluert</span><br><span class="fw-bold" id="seg-eval">–</span></div>
+          <div class="col"><span class="text-secondary">Wins</span><br><span class="fw-bold" id="seg-wins">–</span></div>
+          <div class="col"><span class="text-secondary">Hit rate</span><br><span class="fw-bold" id="seg-hit">–</span></div>
+          <div class="col"><span class="text-secondary">P/L (units)</span><br><span class="fw-bold" id="seg-pl">–</span></div>
+          <div class="col"><span class="text-secondary">ROI</span><br><span class="fw-bold" id="seg-roi">–</span></div>
+        </div>
+        <!-- Charts -->
+        <div class="row g-3">
+          <div class="col-12 col-xl-6">
+            <div class="card border-secondary">
+              <div class="card-header small"><i class="bi bi-graph-up-arrow me-1"></i>Kumulativ P/L per bet</div>
+              <div class="card-body"><canvas id="segCumPlChart" height="200" role="img" aria-label="Cumulative P/L"></canvas></div>
+            </div>
+          </div>
+          <div class="col-12 col-xl-6">
+            <div class="card border-secondary">
+              <div class="card-header small"><i class="bi bi-arrow-repeat me-1"></i>Rolling ROI &amp; Hit rate (siste 20 bets)</div>
+              <div class="card-body"><canvas id="segRollingChart" height="200" role="img" aria-label="Rolling ROI and hit rate"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+  // ── Bootstrap modal helpers ───────────────────────────────────────────────
+  window._oddsModal          = new bootstrap.Modal(document.getElementById('oddsModal'));
+  window._leagueMarketsModal = new bootstrap.Modal(document.getElementById('leagueMarketsModal'));
+  window._matchListModal     = new bootstrap.Modal(document.getElementById('matchListModal'));
+  window._segmentChartModal  = new bootstrap.Modal(document.getElementById('segmentChartModal'));
+</script>
+{% endblock %}
