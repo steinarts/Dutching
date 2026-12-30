@@ -1,40 +1,31 @@
 """
 Tests for db module - database operations.
 """
-import sqlite3
-import tempfile
-from pathlib import Path
-from contextlib import contextmanager
+import psycopg
 
-import pytest
-
-from db import init_db, db_connection, save_event, save_finding
+from db import (
+    db_connection,
+    init_db,
+    save_event,
+    save_finding,
+    save_nt_result,
+    save_value_bet,
+)
 from models import Event, Market, Selection, Finding
-
-
-@pytest.fixture
-def temp_db():
-    """Create a temporary database for testing."""
-    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
-        db_path = f.name
-
-    yield db_path
-
-    # Cleanup
-    Path(db_path).unlink(missing_ok=True)
 
 
 class TestDatabaseInitialization:
     """Tests for database initialization."""
 
-    def test_init_db_creates_tables(self, temp_db):
+    def test_init_db_creates_tables(self, postgres_database):
         """Test that init_db creates all required tables."""
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
 
             # Check that tables exist
             cursor = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"
             )
             tables = {row[0] for row in cursor.fetchall()}
 
@@ -44,23 +35,25 @@ class TestDatabaseInitialization:
             assert "findings" in tables
             assert "finding_strategies" in tables
             assert "fd_matches" in tables
+            assert "poisson_fits" in tables
+            assert "poisson_match_fingerprint" in tables
 
-    def test_init_db_creates_indexes(self, temp_db):
+    def test_init_db_creates_indexes(self, postgres_database):
         """Test that init_db creates indexes for performance."""
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
 
             # Check that indexes exist
             cursor = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='index'"
+                "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()"
             )
             indexes = {row[0] for row in cursor.fetchall()}
 
             assert len(indexes) > 0  # Should have at least some indexes
 
-    def test_init_db_idempotent(self, temp_db):
+    def test_init_db_idempotent(self, postgres_database):
         """Test that init_db can be called multiple times safely."""
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
             init_db(conn)  # Should not raise
 
@@ -68,11 +61,57 @@ class TestDatabaseInitialization:
             cursor = conn.execute("SELECT COUNT(*) FROM events")
             assert cursor.fetchone()[0] == 0
 
+    def test_init_db_preserves_unknown_market_history(self, postgres_database):
+        event = Event(
+            event_id="unknown-event",
+            event_name="Home - Away",
+            start_time="2030-03-15T15:00:00+00:00",
+        )
+        with db_connection(postgres_database) as conn:
+            init_db(conn)
+            save_event(conn, event)
+            conn.execute(
+                "INSERT INTO markets (market_id, event_id, market_name, market_type_key) "
+                "VALUES (?, ?, ?, ?)",
+                ("unknown-market", event.event_id, "Player scorer", "UNKNOWN"),
+            )
+            conn.execute(
+                "INSERT INTO selections "
+                "(selection_id, market_id, selection_name, odds_raw, odds) "
+                "VALUES (?, ?, ?, ?, ?)",
+                ("unknown-selection", "unknown-market", "Player A", "3.5", 3.5),
+            )
+            conn.execute(
+                "INSERT INTO odds_history "
+                "(event_id, market_id, selection_id, market_name, selection_name, "
+                "odds, bookie_prob, fetched_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    event.event_id,
+                    "unknown-market",
+                    "unknown-selection",
+                    "Player scorer",
+                    "Player A",
+                    3.5,
+                    0.286,
+                    "2030-03-15T14:00:00+00:00",
+                ),
+            )
+            init_db(conn)
+            counts = conn.execute("""
+                SELECT
+                    (SELECT COUNT(*) FROM markets WHERE market_id = 'unknown-market'),
+                    (SELECT COUNT(*) FROM selections WHERE selection_id = 'unknown-selection'),
+                    (SELECT COUNT(*) FROM odds_history WHERE selection_id = 'unknown-selection')
+            """).fetchone()
+
+        assert tuple(counts) == (1, 1, 1)
+
 
 class TestEventPersistence:
     """Tests for saving and retrieving events."""
 
-    def test_save_event(self, temp_db):
+    def test_save_event(self, postgres_database):
         """Test saving an event to database."""
         event = Event(
             event_id="e1",
@@ -82,7 +121,7 @@ class TestEventPersistence:
             tournament_name="Premier League"
         )
 
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
             save_event(conn, event)
 
@@ -96,7 +135,7 @@ class TestEventPersistence:
             assert row[0] == "Liverpool - Manchester United"
             assert row[1] == "Premier League"
 
-    def test_save_event_with_markets(self, temp_db):
+    def test_save_event_with_markets(self, postgres_database):
         """Test saving an event with associated markets."""
         from db import save_market
 
@@ -114,7 +153,7 @@ class TestEventPersistence:
             markets=[market]
         )
 
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
             save_event(conn, event)
             # save_event() only saves the event, not markets
@@ -136,7 +175,7 @@ class TestEventPersistence:
 class TestFindingPersistence:
     """Tests for saving dutching findings."""
 
-    def test_save_finding(self, temp_db):
+    def test_save_finding(self, postgres_database):
         """Test saving a finding to database."""
         finding = Finding(
             event_name="Test Match",
@@ -150,7 +189,7 @@ class TestFindingPersistence:
             edge=0.083
         )
 
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
             save_finding(conn, finding)
 
@@ -164,7 +203,7 @@ class TestFindingPersistence:
             assert row[0] == 1.95
             assert abs(row[1] - 0.083) < 0.001
 
-    def test_save_finding_with_model_metadata(self, temp_db):
+    def test_save_finding_with_model_metadata(self, postgres_database):
         """Test saving finding with model metadata."""
         finding = Finding(
             event_name="Test",
@@ -180,7 +219,7 @@ class TestFindingPersistence:
             model_tag="U25_POISSON_V2_1"
         )
 
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
             save_finding(conn, finding)
 
@@ -201,18 +240,87 @@ class TestFindingPersistence:
             assert len(rows) >= 0
 
 
+class TestPostgresViews:
+    def test_value_bet_results_calculate_clv_and_settlement(self, postgres_database):
+        event = Event(
+            event_id="view-event",
+            event_name="Home - Away",
+            start_time="2030-03-15T15:00:00+00:00",
+        )
+        with db_connection(postgres_database) as conn:
+            init_db(conn)
+            save_event(conn, event)
+            for market_type, selection_name in (
+                ("OU", "Over 2.5"),
+                ("CS", "2-1"),
+                ("1X2", "Home"),
+            ):
+                save_value_bet(
+                    conn,
+                    event_id=event.event_id,
+                    event_name=event.event_name,
+                    market_name=market_type,
+                    market_type=market_type,
+                    selection_name=selection_name,
+                    odds=2.0,
+                    bookie_prob=0.5,
+                    model_prob=0.6,
+                    fair_odds=1.67,
+                    edge=0.2,
+                    lambda_home=1.4,
+                    lambda_away=1.1,
+                    model_version="test",
+                    analysis_time="2030-03-15T14:00:00+00:00",
+                )
+                conn.execute(
+                    """
+                    INSERT INTO odds_history
+                        (event_id, market_id, selection_id, market_name,
+                         selection_name, odds, bookie_prob, fetched_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        event.event_id, market_type, selection_name, market_type,
+                        selection_name, 2.1, 0.476, "2030-03-15T14:30:00+00:00",
+                    ),
+                )
+            save_nt_result(
+                conn,
+                event_id=event.event_id,
+                home_goals=2,
+                away_goals=1,
+            )
+            rows = conn.execute("""
+                SELECT market_type, selection_name, closing_odds, won, profit
+                FROM value_bets_results
+                ORDER BY market_type
+            """).fetchall()
+
+        assert [(row["market_type"], row["won"]) for row in rows] == [
+            ("1X2", 1),
+            ("CS", 1),
+            ("OU", 1),
+        ]
+        assert all(row["closing_odds"] == 2.1 for row in rows)
+        assert all(row["profit"] == 1.0 for row in rows)
+
+
 class TestDatabaseConnection:
     """Tests for database connection handling."""
 
-    def test_db_connection_context_manager(self, temp_db):
+    def test_db_connection_context_manager(self, postgres_database):
         """Test that db_connection works as context manager."""
-        with db_connection(temp_db) as conn:
-            assert isinstance(conn, sqlite3.Connection)
+        with db_connection(postgres_database) as conn:
+            assert isinstance(conn, psycopg.Connection)
             conn.execute("SELECT 1")
+            row = conn.execute("SELECT 1 AS answer").fetchone()
+            assert row[0] == 1
+            assert row["answer"] == 1
+            assert dict(row) == {"answer": 1}
 
-    def test_db_connection_auto_commit(self, temp_db):
+    def test_db_connection_auto_commit(self, postgres_database):
         """Test that changes are committed when explicitly called."""
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
             conn.execute("INSERT INTO events VALUES (?, ?, ?, ?, ?, ?)",
                         ("e1", "Test", "2025-03-15T15:00:00Z",
@@ -220,7 +328,7 @@ class TestDatabaseConnection:
             conn.commit()  # Must explicitly commit
 
         # Reopen and verify data persisted
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             cursor = conn.execute("SELECT COUNT(*) FROM events")
             assert cursor.fetchone()[0] == 1
 
@@ -228,9 +336,9 @@ class TestDatabaseConnection:
 class TestDatabaseQueries:
     """Tests for common database queries."""
 
-    def test_query_findings_by_date(self, temp_db):
+    def test_query_findings_by_date(self, postgres_database):
         """Test querying findings by date range."""
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
 
             # Insert test findings
@@ -250,9 +358,9 @@ class TestDatabaseQueries:
             cursor = conn.execute("SELECT COUNT(*) FROM findings")
             assert cursor.fetchone()[0] == 3
 
-    def test_query_high_edge_findings(self, temp_db):
+    def test_query_high_edge_findings(self, postgres_database):
         """Test querying findings by minimum edge."""
-        with db_connection(temp_db) as conn:
+        with db_connection(postgres_database) as conn:
             init_db(conn)
 
             # Insert findings with different edges

@@ -1,4 +1,4 @@
-# register_nt_task.ps1 - Registrerer Task Scheduler-jobber for NT livedata sync
+﻿# register_nt_task.ps1 - Registrerer Task Scheduler-jobber for NT livedata sync
 #
 # To jobber:
 #   DutchingNTLiveSync    - 07:00-01:00 hvert 30. min (Asia + Europa + helgekamper)
@@ -195,7 +195,7 @@ $xmlBackup = @'
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Daglig backup av dutching.db og poisson_fits.db til NAS kl. 09:00.</Description>
+    <Description>Daily PostgreSQL dump to the configured backup path at 09:00.</Description>
   </RegistrationInfo>
   <Triggers>
     <CalendarTrigger>

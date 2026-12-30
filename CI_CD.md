@@ -4,6 +4,7 @@
 
 The Dutching Analyzer uses GitHub Actions for continuous integration and deployment. The pipeline automates:
 - Unit testing across multiple Python versions
+- PostgreSQL 17-backed database tests
 - Code quality checks
 - Docker image building and publishing
 - Security scanning
@@ -28,14 +29,15 @@ Python versions: `3.10`, `3.11`, `3.12`
 2. **Set Up Python**: Install specified Python version
 3. **Cache Dependencies**: Cache pip packages for faster runs
 4. **Install Dependencies**: Install from `requirements.txt`
-5. **Lint with Flake8**:
+5. **Start PostgreSQL 17**: Provides an isolated service database for each matrix job
+6. **Lint with Flake8**:
    - Strict checks for syntax errors and undefined names
    - Relaxed warnings for style issues
-6. **Run Unit Tests with Pytest**:
+7. **Run Unit Tests with Pytest**:
    - Runs all tests in `tests/` directory
    - Generates coverage reports
    - Uploads to Codecov
-7. **Upload Coverage**: Reports code coverage metrics
+8. **Upload Coverage**: Reports code coverage metrics
 
 #### Configuration
 - **Timeout**: 10-15 minutes per Python version
@@ -182,7 +184,8 @@ The pipeline caches pip packages to speed up runs:
 ## Environment Variables and Secrets
 
 ### Available During Tests
-None required for unit tests (they're isolated)
+- `DATABASE_URL`: The workflow's PostgreSQL 17 service database
+- No external API tokens are required by the test suite
 
 ### Available During Docker Build
 - `GITHUB_TOKEN`: For publishing image
@@ -221,8 +224,11 @@ Configure in GitHub settings:
 To test locally before pushing:
 
 ### Run Tests
-```bash
+```powershell
 pip install -r requirements.txt
+docker compose up -d postgres
+docker compose exec postgres createdb -U dutching dutching_test
+$env:DATABASE_URL = "postgresql://dutching:change-me-before-running@localhost:5433/dutching_test"
 pytest tests/ -v --cov=.
 ```
 

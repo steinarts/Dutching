@@ -2,10 +2,10 @@
 from __future__ import annotations
 import json
 import math
-import sqlite3
 from typing import List, Tuple, Dict, Any
 import numpy as np
 from datetime import datetime
+import psycopg
 try:
     from matplotlib import pyplot as plt
 except ImportError:
@@ -241,7 +241,7 @@ def print_fingerprint_summary(fp: Dict[str, Any]) -> None:
           f"(fair {1.0/fp['btts_no_prob']:.2f})")
 
 # DB save helpers (simple)
-def save_fingerprint_to_db(conn: sqlite3.Connection, fp: Dict[str, Any], heatmap_png_path: str | None = None):
+def save_fingerprint_to_db(conn: psycopg.Connection, fp: Dict[str, Any], heatmap_png_path: str | None = None):
     cur = conn.cursor()
     cur.execute("""
     CREATE TABLE IF NOT EXISTS match_fingerprint (
@@ -258,10 +258,20 @@ def save_fingerprint_to_db(conn: sqlite3.Connection, fp: Dict[str, Any], heatmap
     )
     """)
     cur.execute("""
-    INSERT OR REPLACE INTO match_fingerprint (
+    INSERT INTO match_fingerprint (
         event_id, fetched_at, lambda_home, lambda_away, lambda_total,
         loss_poisson, loss_dc, top_scores_json, fingerprint_json, heatmap_path
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (event_id) DO UPDATE SET
+        fetched_at = EXCLUDED.fetched_at,
+        lambda_home = EXCLUDED.lambda_home,
+        lambda_away = EXCLUDED.lambda_away,
+        lambda_total = EXCLUDED.lambda_total,
+        loss_poisson = EXCLUDED.loss_poisson,
+        loss_dc = EXCLUDED.loss_dc,
+        top_scores_json = EXCLUDED.top_scores_json,
+        fingerprint_json = EXCLUDED.fingerprint_json,
+        heatmap_path = EXCLUDED.heatmap_path
     """, (
         fp["event_id"],
         fp["fetched_at"],

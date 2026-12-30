@@ -1,18 +1,43 @@
-version: '3.8'
-
 services:
+  postgres:
+    image: postgres:17
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dutching}
+      POSTGRES_USER: ${POSTGRES_USER:-dutching}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - dutching_network
+    restart: unless-stopped
+
   dutching:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: dutching-analyzer
-    command: sh -c "python scripts/init_db.py /app/data/dutching.db && python scripts/scheduler.py"
+    command: sh -c "python scripts/init_db.py && python scripts/scheduler.py"
     environment:
-      - TZ=Europe/Oslo
-      - FOOTBALL_DATA_TOKEN=${FOOTBALL_DATA_TOKEN:-}
-      - API_SPORTS_TOKEN=${API_SPORTS_TOKEN:-}
-    volumes:
-      - dutching_data:/app/data
+      TZ: Europe/Oslo
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      FOOTBALL_DATA_TOKEN: ${FOOTBALL_DATA_TOKEN:-}
+      API_SPORTS_TOKEN: ${API_SPORTS_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "scripts/healthcheck.py"]
+      interval: 30s
+      timeout: 10s
+      start_period: 15s
+      retries: 3
     networks:
       - dutching_network
     restart: unless-stopped
@@ -22,23 +47,28 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: dutching-dashboard
-    command: sh -c "until [ -f /app/data/dutching.db ]; do echo '[dashboard] waiting for database...'; sleep 2; done; python dashboard/app.py --db /app/data/dutching.db --host 0.0.0.0 --port 5001"
+    command: python dashboard/app.py --host 0.0.0.0 --port 5001
     depends_on:
-      - dutching
+      dutching:
+        condition: service_healthy
     environment:
-      - TZ=Europe/Oslo
-      - FLASK_ENV=production
-    volumes:
-      - dutching_data:/app/data
+      TZ: Europe/Oslo
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      FLASK_ENV: production
     ports:
       - "5001:5001"
+    healthcheck:
+      test: ["CMD", "python", "scripts/healthcheck.py"]
+      interval: 30s
+      timeout: 10s
+      start_period: 15s
+      retries: 3
     networks:
       - dutching_network
     restart: unless-stopped
 
 volumes:
-  dutching_data:
-    driver: local
+  postgres_data:
 
 networks:
   dutching_network:

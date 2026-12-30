@@ -34,15 +34,8 @@ ENV PATH=/root/.local/bin:$PATH
 # Copy application code
 COPY . .
 
-# Create data directory for databases
-RUN mkdir -p /app/data
-
-# Set volume mount point for persistent data
-VOLUME ["/app/data"]
-
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD python -c "import sys; sys.exit(0)" || exit 1
+    CMD ["python", "scripts/healthcheck.py"]
 
 # Default command - show help
 CMD ["python", "main.py", "--help"]

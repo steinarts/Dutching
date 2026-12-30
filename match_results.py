@@ -17,7 +17,7 @@ Algorithm
    - name_score >= 0.9999 AND proximity >= 0.99  →  method="exact"
    - total >= 0.72                                →  method="fuzzy"
    - total <  0.72                                →  no link
-5. INSERT OR REPLACE into nt_event_result_link.
+5. Upsert into nt_event_result_link.
 6. Unmatched events are logged at WARNING level with top-3 candidates.
 
 Usage
@@ -25,7 +25,7 @@ Usage
     from db import db_connection, init_db
     from match_results import link_nt_event_to_fd_match, get_or_link
 
-    with db_connection("dutching.db") as conn:
+    with db_connection() as conn:
         result = get_or_link(conn, event, competition_code="PL")
         # result is a dict with link + match data, or None
 """
@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import logging
 import re
-import sqlite3
 from datetime import datetime, timezone
+
+import psycopg
 
 from dateutil import parser as _dateutil_parser
 
@@ -192,7 +193,7 @@ def _log_unmatched(
 # ── Core matching ─────────────────────────────────────────────────────────────
 
 def link_nt_event_to_fd_match(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     event: Event,
     competition_code: str | None = None,
     window_hours: int = 4,
@@ -202,7 +203,7 @@ def link_nt_event_to_fd_match(
 
     Parameters
     ----------
-    conn : sqlite3.Connection
+    conn : psycopg.Connection
     event : Event
     competition_code : str, optional
         When given, applied as a hard filter on the candidate query AND
@@ -296,7 +297,7 @@ def link_nt_event_to_fd_match(
 
 
 def get_or_link(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     event: Event,
     competition_code: str | None = None,
     window_hours: int = 4,

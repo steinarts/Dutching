@@ -1,7 +1,7 @@
 """
 Reporting script: Market-implied goal expectations from saved Poisson fits.
 
-Reads from the SQLite database written by poisson_analyze.py and shows
+Reads Poisson fit rows in PostgreSQL written by poisson_analyze.py and shows
 three leaderboards based on the most recent fit per event:
 
   1. Highest market_implied_goals (lambda_total) — high-scoring games
@@ -12,12 +12,11 @@ Usage
 -----
     python scripts/poisson_report.py
     python scripts/poisson_report.py --date 2026-03-06
-    python scripts/poisson_report.py --db path/to/poisson_fits.db --top 10
+    python scripts/poisson_report.py --top 10
 """
 from __future__ import annotations
 
 import argparse
-import sqlite3
 import sys
 from pathlib import Path
 
@@ -27,25 +26,28 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-from odds_market_analyzer.poisson_db import DEFAULT_DB
+from db import db_connection
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
-def _fetch_latest_fits(db_path: Path, date_filter: str | None) -> list[dict]:
+def _fetch_latest_fits(database_url: str | None, date_filter: str | None) -> list[dict]:
     """Return the most recent fit per event, optionally filtered by start_time date."""
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with db_connection(database_url) as conn:
         if date_filter:
             rows = conn.execute(
                 """
                 SELECT
                     event_id, event_name, start_time,
-                    lambda_home, lambda_away, lambda_total, loss,
-                    MAX(fetched_at) AS fetched_at
-                FROM poisson_fits
-                WHERE start_time LIKE ?
-                GROUP BY event_id
+                    lambda_home, lambda_away, lambda_total, loss, fetched_at
+                FROM (
+                    SELECT DISTINCT ON (event_id)
+                        event_id, event_name, start_time,
+                        lambda_home, lambda_away, lambda_total, loss, fetched_at
+                    FROM poisson_fits
+                    WHERE start_time LIKE ?
+                    ORDER BY event_id, fetched_at DESC
+                ) latest
                 ORDER BY lambda_total DESC
                 """,
                 (f"{date_filter}%",),
@@ -55,10 +57,14 @@ def _fetch_latest_fits(db_path: Path, date_filter: str | None) -> list[dict]:
                 """
                 SELECT
                     event_id, event_name, start_time,
-                    lambda_home, lambda_away, lambda_total, loss,
-                    MAX(fetched_at) AS fetched_at
-                FROM poisson_fits
-                GROUP BY event_id
+                    lambda_home, lambda_away, lambda_total, loss, fetched_at
+                FROM (
+                    SELECT DISTINCT ON (event_id)
+                        event_id, event_name, start_time,
+                        lambda_home, lambda_away, lambda_total, loss, fetched_at
+                    FROM poisson_fits
+                    ORDER BY event_id, fetched_at DESC
+                ) latest
                 ORDER BY lambda_total DESC
                 """,
             ).fetchall()
@@ -114,9 +120,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--db",
-        metavar="PATH",
-        default=str(DEFAULT_DB),
-        help=f"SQLite database to read from (default: {DEFAULT_DB})",
+        metavar="URL",
+        help="PostgreSQL connection URL (default: DATABASE_URL)",
     )
     parser.add_argument(
         "--date",
@@ -137,15 +142,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    db_path = Path(args.db)
-
-    if not db_path.exists():
-        sys.exit(f"Database not found: {db_path}\nRun poisson_analyze.py first.")
-
-    rows = _fetch_latest_fits(db_path, date_filter=args.date)
+    rows = _fetch_latest_fits(args.db, date_filter=args.date)
     if not rows:
         label = f" for {args.date}" if args.date else ""
-        print(f"No fits found{label} in {db_path}.")
+        print(f"No fits found{label} in PostgreSQL.")
         return
 
     date_label = f" — {args.date}" if args.date else ""

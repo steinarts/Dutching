@@ -1,288 +1,131 @@
-# Docker Setup Guide for Dutching Analyzer
+# Docker and PostgreSQL
 
-## Overview
-The Dutching Analyzer is a Norwegian Tipping odds arbitrage analyzer packaged as a Docker container for easy deployment.
+Dutching uses PostgreSQL 17. Docker Compose runs a dedicated PostgreSQL
+container, the scheduled analyzer, and the dashboard. The PostgreSQL data is
+stored in the named `postgres_data` volume.
 
-## Quick Start
+## Local setup
 
-### Prerequisites
-- Docker Engine 20.10+
-- Docker Compose 1.29+
-- API tokens (see Configuration section)
+Requirements: Docker Engine and Docker Compose v2.
 
-### 1. Clone and Navigate to Project
-```bash
-cd /path/to/Dutching
+1. Copy `.env.example` to `.env`.
+2. Set `POSTGRES_PASSWORD` and use the same credentials in `DATABASE_URL`.
+   Set API tokens if the analyzer needs to fetch results and odds.
+3. Start the services:
+
+   ```sh
+   docker compose up --build -d
+   ```
+
+The dashboard is available at <http://localhost:5001>. PostgreSQL is published
+only on loopback at port 5433 by default; change `POSTGRES_PORT` if that port
+is already in use. The application containers connect to the Compose service
+named `postgres`, not to `localhost`.
+
+Useful commands:
+
+```sh
+docker compose logs -f dutching dashboard
+docker compose ps
+docker compose down
 ```
 
-### 2. Configure Environment
-Copy the example environment file and fill in your API tokens:
-```bash
-cp .env.example .env
-# Edit .env with your actual API tokens
+`docker compose down` preserves the database volume. `docker compose down -v`
+deletes it and all data stored in it.
+
+## Import existing SQLite data
+
+Run the one-time importer before starting the analyzer against the migrated
+database. Stop existing writers first and provide each SQLite database that
+exists. For example, from the repository directory:
+
+```sh
+docker compose up -d postgres
+docker compose run --rm -v "${PWD}:/migration" dutching \
+  python scripts/migrate_sqlite_to_postgres.py \
+  --source /migration/dutching.db \
+  --source /migration/poisson_fits.db \
+  --backup-dir /migration/sqlite-backups
+docker compose up --build -d
 ```
 
-Required environment variables:
-- `FOOTBALL_DATA_TOKEN`: Get from https://www.football-data.org/client/register
-- `API_SPORTS_TOKEN`: Get from https://www.api-football.com/ (optional backup)
+On PowerShell, run the command on one line:
 
-### 3. Build Docker Image
-```bash
-docker build -t dutching-analyzer:latest .
+```powershell
+docker compose run --rm --volume "${PWD}:/migration" dutching python scripts/migrate_sqlite_to_postgres.py --source /migration/dutching.db --source /migration/poisson_fits.db --backup-dir /migration/sqlite-backups
 ```
 
-Or use Docker Compose (builds automatically):
-```bash
-docker-compose up --build
+Omit a `--source` argument for a database file that does not exist. The importer
+creates timestamped SQLite backups before importing, refuses to write into
+populated PostgreSQL tables, and reports per-table row counts. Keep the
+original SQLite files and backups until the import has been checked and the
+PostgreSQL backup process is confirmed.
+
+## Run a command
+
+The Compose application image can run a one-off command with the configured
+environment and PostgreSQL dependency:
+
+```sh
+docker compose run --rm dutching python main.py --help
+docker compose run --rm dutching python scripts/init_db.py
 ```
 
-## Usage
+## Historical result backfill
 
-### Running with Docker Compose
-```bash
-# Start all services (analyzer + dashboard)
-docker-compose up -d
+The backfill first prints a dry-run plan for historical events that have no
+saved result. It groups events by the configured provider and skips tournaments
+without a provider mapping. Review that output before adding `--execute`, which
+fetches results and links matching events. API-Sports requests count toward the
+daily quota.
 
-# View logs
-docker-compose logs -f
-
-# Stop services
-docker-compose down
+```sh
+docker compose run --rm dutching python scripts/backfill_results.py
+docker compose run --rm dutching python scripts/backfill_results.py --execute
 ```
 
-### Running Commands in Docker
+An optional `--date-from YYYY-MM-DD --date-to YYYY-MM-DD` limits the interval.
+The command is idempotent and can be rerun after partial provider failures.
 
-#### Analyze Today's Events
-```bash
-docker run --rm \
-  --env-file .env \
-  -v dutching_data:/app/data \
-  dutching-analyzer:latest \
-  python main.py
+For database tests, start PostgreSQL and provide the test database URL:
+
+```sh
+docker compose up -d postgres
+docker compose exec postgres createdb -U dutching dutching_test
+docker compose run --rm \
+  -e DATABASE_URL=postgresql://dutching:change-me-before-running@postgres:5432/dutching_test \
+  dutching pytest tests/ -v
 ```
 
-#### Analyze Specific Date
-```bash
-docker run --rm \
-  --env-file .env \
-  -v dutching_data:/app/data \
-  dutching-analyzer:latest \
-  python main.py --date 2025-03-15
-```
+The test fixtures clear tables in the configured database. Use a disposable
+test database, never the application's or a production database.
 
-#### Save Results to Database
-```bash
-docker run --rm \
-  --env-file .env \
-  -v dutching_data:/app/data \
-  dutching-analyzer:latest \
-  python main.py --save-db /app/data/dutching.db
-```
+## Windows Task Scheduler scripts
 
-#### Run Dashboard
-```bash
-docker run -d \
-  --name dutching-dashboard \
-  --env-file .env \
-  -v dutching_data:/app/data \
-  -p 5001:5001 \
-  dutching-analyzer:latest \
-  python dashboard/app.py --db /app/data/dutching.db --host 0.0.0.0 --port 5001
-```
+The legacy PowerShell task scripts use the inherited `DATABASE_URL`,
+`FOOTBALL_DATA_TOKEN`, and `API_SPORTS_TOKEN` environment variables; they no
+longer contain database paths or API credentials. Configure these variables
+outside the repository for the Task Scheduler account. The optional
+`backup_db.ps1` workstation task additionally requires `DUTCHING_BACKUP_PATH`
+and PostgreSQL 17's `pg_dump` on `PATH`. For Kubernetes deployments, use the
+cluster's approved backup system instead.
 
-### Dashboard Access
-After starting the dashboard container, access it at:
-- http://localhost:5001
+## Configuration and troubleshooting
 
-## Persistent Data
+- `DATABASE_URL` must be a PostgreSQL connection URL. In Compose, its hostname
+  must be `postgres` and its port `5432`.
+- The Compose PostgreSQL credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`,
+  and `POSTGRES_DB`) must match the credentials and database in `DATABASE_URL`.
+- PostgreSQL readiness can be checked with `docker compose ps` or
+  `docker compose logs postgres`.
+- The dashboard is exposed on port 5001. Change its host port in
+  `docker-compose.yml` if it is already occupied.
+- To preserve data, do not use `docker compose down -v`.
 
-Data is stored in a Docker volume named `dutching_data`:
-- Database: `/app/data/dutching.db`
-- Logs: `/app/data/logs/`
+## Kubernetes
 
-To view volume contents:
-```bash
-docker volume inspect dutching_data
-```
-
-To mount volume locally for backup:
-```bash
-docker run --rm -v dutching_data:/data -v $(pwd):/backup \
-  alpine cp -r /data /backup/dutching_backup
-```
-
-## Running Tests in Docker
-
-### Run All Tests
-```bash
-docker run --rm \
-  -v $(pwd):/app \
-  dutching-analyzer:latest \
-  pytest tests/ -v
-```
-
-### Run Tests with Coverage
-```bash
-docker run --rm \
-  -v $(pwd):/app \
-  dutching-analyzer:latest \
-  pytest tests/ -v --cov=. --cov-report=term-missing
-```
-
-### Run Specific Test Module
-```bash
-docker run --rm \
-  -v $(pwd):/app \
-  dutching-analyzer:latest \
-  pytest tests/test_dutch_math.py -v
-```
-
-## Logging
-
-Container logs are available via Docker:
-```bash
-# Recent logs
-docker logs dutching-analyzer
-
-# Follow logs in real-time
-docker logs -f dutching-analyzer
-
-# Last 100 lines
-docker logs --tail 100 dutching-analyzer
-```
-
-## Troubleshooting
-
-### API Token Errors
-```
-Error: FOOTBALL_DATA_TOKEN not found
-```
-Solution: Ensure `.env` file is in project root and contains valid tokens.
-
-### Port Already in Use
-```
-Error: Bind for 0.0.0.0:5001 failed: port is already allocated
-```
-Solution: Change port in `docker-compose.yml` or stop existing container:
-```bash
-docker-compose down
-# or use different port
-docker run -p 5002:5001 dutching-analyzer:latest
-```
-
-### Database Permission Errors
-```
-Error: Cannot write to /app/data/
-```
-Solution: Ensure volume permissions are correct:
-```bash
-docker volume rm dutching_data  # Remove and recreate if corrupted
-docker-compose up --build
-```
-
-### Container Exits Immediately
-```bash
-# Check container logs for error details
-docker logs <container_id>
-
-# Run with interactive terminal for debugging
-docker run -it dutching-analyzer:latest /bin/bash
-```
-
-## Performance Tuning
-
-### Memory Limits
-By default, containers use system resources. To limit memory in `docker-compose.yml`:
-```yaml
-services:
-  dutching:
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-        reservations:
-          memory: 512M
-```
-
-### CPU Limits
-```yaml
-deploy:
-  resources:
-    limits:
-      cpus: '1.5'
-```
-
-## Networking
-
-The Docker Compose setup uses a custom bridge network `dutching_network`:
-- `dutching` service: Can be accessed as `dutching:5001`
-- `dashboard` service: Exposed on `localhost:5001`
-
-To expose additional services, add ports to `docker-compose.yml`.
-
-## Development Workflow
-
-### Mount Source Code for Live Editing
-```bash
-docker run -it \
-  -v $(pwd):/app \
-  --env-file .env \
-  dutching-analyzer:latest \
-  python main.py
-```
-
-### Install Additional Packages
-```bash
-docker run -it dutching-analyzer:latest pip install <package_name>
-```
-
-For permanent changes, add to `requirements.txt` and rebuild:
-```bash
-echo "new-package==1.0.0" >> requirements.txt
-docker build -t dutching-analyzer:latest .
-```
-
-## CI/CD Integration
-
-This project includes GitHub Actions CI/CD pipeline (`.github/workflows/ci.yml`):
-
-- **Trigger**: Push to `main` or `develop` branches, or pull requests
-- **Tests**: Runs pytest on Python 3.10, 3.11, 3.12
-- **Build**: Builds Docker image and pushes to GitHub Container Registry
-- **Security**: Runs Trivy vulnerability scanning
-
-See `.github/workflows/ci.yml` for full pipeline configuration.
-
-## Production Deployment
-
-For production:
-1. Use specific version tags instead of `latest`
-2. Configure environment variables securely (use secrets manager)
-3. Set resource limits
-4. Enable health checks (already configured in Dockerfile)
-5. Use persistent volumes for data backup
-6. Consider using Docker Swarm or Kubernetes for orchestration
-
-## Cleanup
-
-### Remove All Containers and Volumes
-```bash
-docker-compose down -v
-```
-
-### Remove Image
-```bash
-docker rmi dutching-analyzer:latest
-```
-
-### Remove All Dangling Images
-```bash
-docker image prune -a
-```
-
-## Additional Resources
-
-- [Docker Documentation](https://docs.docker.com/)
-- [Docker Compose Documentation](https://docs.docker.com/compose/)
-- [Football Data API](https://www.football-data.org/documentation/api)
-- [API-Sports Documentation](https://www.api-football.com/)
+Kubernetes manifests are in [`k8s/`](./k8s/). Review the storage class,
+resource limits, image tag, secret values, and the cluster's PostgreSQL backup
+policy before deploying. The manifests create a separate PostgreSQL 17
+StatefulSet for Dutching; they do not configure backups or migrate SQLite
+files automatically.

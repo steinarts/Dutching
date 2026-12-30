@@ -1,6 +1,7 @@
-"""Ensure the SQLite database file and schema exist (used by Docker startup)."""
+"""Ensure the PostgreSQL schema exists (used by container startup)."""
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -9,7 +10,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from db import db_connection, init_db
 
-path = sys.argv[1] if len(sys.argv) > 1 else "dutching.db"
-with db_connection(path) as conn:
+parser = argparse.ArgumentParser(description="Initialize the PostgreSQL schema")
+parser.add_argument("--database-url", default=None, help="PostgreSQL URL (default: DATABASE_URL)")
+args = parser.parse_args()
+
+with db_connection(args.database_url) as conn:
     init_db(conn)
-print(f"[init_db] Database ready at {path}")
+print(f"[init_db] PostgreSQL schema ready at {args.database_url or 'DATABASE_URL'}")

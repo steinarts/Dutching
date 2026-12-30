@@ -10,9 +10,10 @@ Usage:
 """
 import argparse
 import json
-import sqlite3
 import sys
 from collections import defaultdict
+
+import psycopg
 
 from db import db_connection
 from backtest import run_backtest, BacktestRow
@@ -135,7 +136,7 @@ def analyse_score_families(rows: list[dict]) -> None:
 
 # ── Analysis 4 – Rå vs normalisert edge ──────────────────────────────────────
 
-def analyse_edge_normalisation(conn: sqlite3.Connection, date_from: str | None) -> None:
+def analyse_edge_normalisation(conn: psycopg.Connection, date_from: str | None) -> None:
     """
     Beregner normalisert edge der CS-markedets overround fjernes først.
 
@@ -215,7 +216,7 @@ def analyse_edge_normalisation(conn: sqlite3.Connection, date_from: str | None) 
 
 # ── Datahenting ───────────────────────────────────────────────────────────────
 
-def _load_finding_rows(conn: sqlite3.Connection, date_from: str | None) -> list[dict]:
+def _load_finding_rows(conn: psycopg.Connection, date_from: str | None) -> list[dict]:
     """Kjør backtest og konverter til dicts med won/pl."""
     bt_rows, _ = run_backtest(conn, date_from=date_from)
 
@@ -251,7 +252,7 @@ def _load_finding_rows(conn: sqlite3.Connection, date_from: str | None) -> list[
     return result
 
 
-def _load_vb_cs_rows(conn: sqlite3.Connection, date_from: str | None) -> list[dict]:
+def _load_vb_cs_rows(conn: psycopg.Connection, date_from: str | None) -> list[dict]:
     """Hent CS value_bets med resultater."""
     where = "WHERE vbr.market_type = 'CS' AND vbr.won IS NOT NULL"
     params: list = []
@@ -284,7 +285,7 @@ def _load_vb_cs_rows(conn: sqlite3.Connection, date_from: str | None) -> list[di
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="CS Diagnostic")
-    parser.add_argument("--db", default="dutching.db")
+    parser.add_argument("--db", help="PostgreSQL connection URL (default: DATABASE_URL)")
     parser.add_argument("--period", choices=["7d","30d","90d","all"], default="all")
     args = parser.parse_args()
 

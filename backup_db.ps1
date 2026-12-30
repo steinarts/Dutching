@@ -1,42 +1,68 @@
-# backup_db.ps1
-# Kjøres daglig via NT-task kl 09:00
-# Registrer med: schtasks /Create /TN "DutchingBackup" /TR "powershell -NonInteractive -WindowStyle Hidden -File C:\projects\repos\dutching\backup_db.ps1" /SC DAILY /ST 09:00 /RL HIGHEST /F
+﻿# Optional workstation PostgreSQL dump. Kubernetes deployments should use the
+# cluster's approved PostgreSQL backup and restore system instead.
 
-$nasPath   = "\\192.168.1.102\dutching-backup"
-$nasUser   = "[REDACTED]"    # <-- bytt ut
-$nasPass   = "[REDACTED]"       # <-- bytt ut
-$sourceDb  = "C:\projects\repos\dutching\dutching.db"
-$sourcePoi = "C:\projects\repos\dutching\poisson_fits.db"
-$logFile   = "C:\projects\repos\dutching\logs\backup.log"
-$keepDays  = 14
-
+$root = "C:\projects\repos\dutching"
+$logFile = Join-Path $root "logs\backup.log"
+$keepDays = 14
 $date = Get-Date -Format "yyyyMMdd_HHmm"
 
-function Write-Log($msg) {
-    $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    "$ts  $msg" | Tee-Object -FilePath $logFile -Append
-}
+New-Item -ItemType Directory -Path (Split-Path $logFile) -Force | Out-Null
 
-net use $nasPath /user:$nasUser $nasPass /persistent:no 2>&1 | Out-Null
-
-if (-not (Test-Path $nasPath)) {
-    Write-Log "FEIL: Kan ikke nå NAS $nasPath"
-    exit 1
+function Write-Log($message) {
+    $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    "$timestamp  $message" | Tee-Object -FilePath $logFile -Append
 }
 
 try {
-    Copy-Item $sourceDb "$nasPath\dutching_$date.db" -Force
-    Write-Log "OK  dutching.db -> dutching_$date.db"
-} catch { Write-Log "FEIL dutching.db: $_" }
+    if (-not $env:DATABASE_URL) {
+        throw "DATABASE_URL is not set."
+    }
+    if (-not $env:DUTCHING_BACKUP_PATH) {
+        throw "DUTCHING_BACKUP_PATH is not set to an accessible backup directory."
+    }
+    if (-not (Test-Path $env:DUTCHING_BACKUP_PATH -PathType Container)) {
+        throw "Backup directory is not accessible."
+    }
 
-try {
-    Copy-Item $sourcePoi "$nasPath\poisson_fits_$date.db" -Force
-    Write-Log "OK  poisson_fits.db -> poisson_fits_$date.db"
-} catch { Write-Log "FEIL poisson_fits.db: $_" }
+    $pgDump = Get-Command pg_dump -ErrorAction Stop
+    $databaseUri = [System.Uri]$env:DATABASE_URL
+    $userInfo = [System.Uri]::UnescapeDataString($databaseUri.UserInfo)
+    $separator = $userInfo.IndexOf(':')
+    if ($separator -lt 1) {
+        throw "DATABASE_URL must include a PostgreSQL username and password."
+    }
 
-Get-ChildItem "$nasPath\*.db" |
-    Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$keepDays) } |
-    ForEach-Object { Remove-Item $_.FullName; Write-Log "SLETTET $($_.Name)" }
+    $env:PGHOST = $databaseUri.Host
+    $env:PGPORT = if ($databaseUri.Port -gt 0) { "$($databaseUri.Port)" } else { "5432" }
+    $env:PGUSER = $userInfo.Substring(0, $separator)
+    $env:PGPASSWORD = $userInfo.Substring($separator + 1)
+    $env:PGDATABASE = [System.Uri]::UnescapeDataString(
+        $databaseUri.AbsolutePath.TrimStart('/')
+    )
 
-net use $nasPath /delete 2>&1 | Out-Null
-Write-Log "Backup fullfort."
+    foreach ($parameter in $databaseUri.Query.TrimStart('?').Split('&')) {
+        $pair = $parameter.Split('=', 2)
+        if ($pair.Count -eq 2 -and $pair[0] -eq 'sslmode') {
+            $env:PGSSLMODE = [System.Uri]::UnescapeDataString($pair[1])
+        }
+    }
+
+    $backupFile = Join-Path $env:DUTCHING_BACKUP_PATH "dutching_$date.dump"
+    & $pgDump.Source --format=custom --no-password --file $backupFile
+    if ($LASTEXITCODE -ne 0) {
+        throw "pg_dump exited with code $LASTEXITCODE."
+    }
+    Write-Log "PostgreSQL backup created: $backupFile"
+
+    Get-ChildItem (Join-Path $env:DUTCHING_BACKUP_PATH "dutching_*.dump") |
+        Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$keepDays) } |
+        ForEach-Object {
+            Remove-Item $_.FullName
+            Write-Log "Expired backup removed: $($_.Name)"
+        }
+} catch {
+    Write-Log "PostgreSQL backup failed: $_"
+    throw
+} finally {
+    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+}

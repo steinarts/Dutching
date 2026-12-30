@@ -2,6 +2,7 @@
 Pytest configuration and fixtures for Dutching project tests.
 """
 import sys
+import os
 from pathlib import Path
 
 # Add project root to path for imports
@@ -10,6 +11,27 @@ sys.path.insert(0, str(project_root))
 
 import pytest
 from unittest.mock import patch, MagicMock
+
+from db import db_connection, init_db
+
+
+@pytest.fixture
+def postgres_database():
+    """Provide an empty PostgreSQL schema for one integration test."""
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        pytest.skip("DATABASE_URL is required for PostgreSQL integration tests")
+    with db_connection(database_url) as conn:
+        init_db(conn)
+        conn.execute("""
+            TRUNCATE TABLE
+                events, markets, selections, findings, finding_strategies,
+                fd_matches, nt_event_result_link, odds_history,
+                model_predictions, value_bets, nt_results, nt_live_id_cache,
+                poisson_fits, poisson_match_fingerprint, match_fingerprint
+            RESTART IDENTITY CASCADE
+        """)
+    return database_url
 
 
 @pytest.fixture
