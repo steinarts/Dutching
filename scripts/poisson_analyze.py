@@ -512,7 +512,7 @@ def main() -> None:
             # the model lacks sufficient data on one of the teams.
             for f in findings:
                 if f["edge"] > args.max_edge:
-                    log.info(
+                    logging.info(
                         "Skipping value_bet edge=%.1f%% > max=%.0f%%: %s %s",
                         f["edge"] * 100, args.max_edge * 100,
                         event.event_name, f["selection_name"],
@@ -617,7 +617,7 @@ def main() -> None:
                             entropy=result.get("entropy_dc"),
                             model_tag="cs_2_1",
                         )
-                        log.info(
+                        logging.info(
                             "Mirror 2-1 saved for %s: odds=%.1f edge=%.1f%%",
                             event.event_name, mirror["bookmaker_odds"], mirror["edge"] * 100,
                         )

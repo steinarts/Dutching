@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  dutching:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dutching-analyzer
+    command: sh -c "python scripts/init_db.py /app/data/dutching.db && python scripts/scheduler.py"
+    environment:
+      - TZ=Europe/Oslo
+      - FOOTBALL_DATA_TOKEN=${FOOTBALL_DATA_TOKEN:-}
+      - API_SPORTS_TOKEN=${API_SPORTS_TOKEN:-}
+    volumes:
+      - dutching_data:/app/data
+    networks:
+      - dutching_network
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dutching-dashboard
+    command: sh -c "until [ -f /app/data/dutching.db ]; do echo '[dashboard] waiting for database...'; sleep 2; done; python dashboard/app.py --db /app/data/dutching.db --host 0.0.0.0 --port 5001"
+    depends_on:
+      - dutching
+    environment:
+      - TZ=Europe/Oslo
+      - FLASK_ENV=production
+    volumes:
+      - dutching_data:/app/data
+    ports:
+      - "5001:5001"
+    networks:
+      - dutching_network
+    restart: unless-stopped
+
+volumes:
+  dutching_data:
+    driver: local
+
+networks:
+  dutching_network:
+    driver: bridge
