@@ -1,7 +1,7 @@
 """
-SQLite cache helpers for football-data.org match data.
+PostgreSQL cache helpers for football-data.org match data.
 
-All functions receive an open sqlite3.Connection.
+All functions receive an open PostgreSQL connection.
 Use db.db_connection() to get one.
 
 Usage
@@ -9,7 +9,7 @@ Usage
     from db import db_connection, init_db
     from results_cache import upsert_matches, get_candidate_matches
 
-    with db_connection("dutching.db") as conn:
+    with db_connection() as conn:
         init_db(conn)
         n = upsert_matches(conn, "PL", raw_matches)
         candidates = get_candidate_matches(conn, "2026-03-08T15:00:00Z",
@@ -17,9 +17,9 @@ Usage
 """
 from __future__ import annotations
 
-import sqlite3
 from datetime import datetime, timezone, timedelta
 
+import psycopg
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -31,14 +31,14 @@ def _parse_utc(dt_str: str) -> datetime:
     return datetime.fromisoformat(dt_str).replace(tzinfo=timezone.utc)
 
 
-def _row_to_dict(cursor: sqlite3.Cursor, row: tuple) -> dict:
+def _row_to_dict(cursor: psycopg.Cursor, row: tuple) -> dict:
     return {col[0]: row[i] for i, col in enumerate(cursor.description)}
 
 
 # ── Upsert ────────────────────────────────────────────────────────────────────
 
 def upsert_matches(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     competition_code: str,
     matches: list[dict],
 ) -> int:
@@ -92,7 +92,7 @@ def upsert_matches(
 
 
 def upsert_normalized_rows(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     rows: list[dict],
 ) -> int:
     """
@@ -147,7 +147,7 @@ def upsert_normalized_rows(
 # ── Queries ───────────────────────────────────────────────────────────────────
 
 def get_candidate_matches(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     utc_date: str,
     window_hours: int = 2,
     competition_code: str | None = None,
@@ -184,7 +184,7 @@ def get_candidate_matches(
 
 
 def get_match_by_id(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     fd_match_id: int,
 ) -> dict | None:
     """Return a single fd_matches row as a dict, or None if not found."""
@@ -196,7 +196,7 @@ def get_match_by_id(
 
 
 def get_result_for_event(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     nt_event_id: str,
 ) -> dict | None:
     """

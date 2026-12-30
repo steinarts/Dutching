@@ -29,14 +29,12 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-import sqlite3
-
 import pytz
 
 from db import db_connection, init_db as init_dutching_db, save_model_prediction, save_value_bet
 from models import Event, Market, Selection
 from odds_market_analyzer.match_fingerprint import build_fingerprint, print_fingerprint_summary
-from odds_market_analyzer.poisson_db import DEFAULT_DB, init_db, save_fit, save_fingerprint
+from odds_market_analyzer.poisson_db import save_fit, save_fingerprint
 from odds_market_analyzer.value_analysis import analyze_event_value, get_skip_reason
 
 OSLO_TZ = pytz.timezone("Europe/Oslo")
@@ -83,22 +81,15 @@ def parse_args() -> argparse.Namespace:
         help="Enable debug logging",
     )
     parser.add_argument(
-        "--db",
-        metavar="PATH",
-        default=str(DEFAULT_DB),
-        help=f"SQLite database for saving fits (default: {DEFAULT_DB})",
+        "--db", "--dutching-db",
+        dest="db",
+        metavar="URL",
+        help="PostgreSQL connection URL (default: DATABASE_URL)",
     )
     parser.add_argument(
         "--dc-cs",
         action="store_true",
         help="Use Dixon-Coles adjusted matrix for correct-score scan (default: Poisson)",
-    )
-    _default_dutching_db = str(Path(__file__).parent.parent / "dutching.db")
-    parser.add_argument(
-        "--dutching-db",
-        metavar="PATH",
-        default=_default_dutching_db,
-        help=f"SQLite database for odds_history and model_predictions (default: {_default_dutching_db})",
     )
     parser.add_argument(
         "--log-file",
@@ -127,17 +118,15 @@ def _write_log(log_path: str, line: str) -> None:
         f.write(f"{ts}  {line}\n")
 
 
-def load_events_from_db(db_path: str, for_date: date) -> list[Event]:
-    """Load events, markets, and selections for *for_date* from the local SQLite DB.
+def load_events_from_db(database_url: str | None, for_date: date) -> list[Event]:
+    """Load events, markets, and selections for *for_date* from PostgreSQL.
 
     Events are matched by the ISO date prefix of their ``start_time`` column
     (e.g. ``2026-03-08``).  Market type keys are read directly from the DB —
     they were written there by ``sync_nt_odds.py`` after classification.
     """
     date_prefix = for_date.isoformat()  # "YYYY-MM-DD"
-    with db_connection(db_path) as conn:
-        conn.row_factory = sqlite3.Row
-
+    with db_connection(database_url) as conn:
         erows = conn.execute(
             "SELECT event_id, event_name, start_time FROM events WHERE start_time LIKE ?",
             (f"{date_prefix}%",),
@@ -416,9 +405,9 @@ def main() -> None:
 
     for_date = resolve_date(args.date)
     print(f"\nPoisson analysis — {for_date.isoformat()}")
-    print(f"Loading Norsk Tipping FBL events from {args.dutching_db} ...")
+    print(f"Loading Norsk Tipping FBL events from {args.db or 'DATABASE_URL'} ...")
 
-    events = load_events_from_db(args.dutching_db, for_date)
+    events = load_events_from_db(args.db, for_date)
     if not events:
         print("No events found for this date. Run sync_nt_odds.py first.")
         _write_log(args.log_file, f"WARN  date={for_date}  no events found in DB")
@@ -426,11 +415,8 @@ def main() -> None:
 
     print(f"Analysing {len(events)} event(s) (edge: {args.min_edge * 100:.0f}%–{args.max_edge * 100:.0f}%) ...")
 
-    db_path = Path(args.db)
-    init_db(db_path)
-
-    # Ensure dutching.db contains the backtesting tables (created if absent).
-    with db_connection(args.dutching_db) as dutching_conn:
+    # Ensure the schema is initialized before saving model and value data.
+    with db_connection(args.db) as dutching_conn:
         init_dutching_db(dutching_conn)
 
     total_standard_findings = 0
@@ -468,7 +454,7 @@ def main() -> None:
             lambda_home=result["lambda_home"],
             lambda_away=result["lambda_away"],
             loss=result["fit_loss"],
-            db_path=db_path,
+            db_path=args.db,
             fetched_at=fetched_at,
         )
         save_fingerprint(
@@ -476,7 +462,7 @@ def main() -> None:
             event_name=event.event_name,
             start_time=event.start_time,
             result=result,
-            db_path=db_path,
+            db_path=args.db,
             fetched_at=fetched_at,
         )
 
@@ -492,8 +478,8 @@ def main() -> None:
         )
         print_fingerprint_summary(fp)
 
-        # Persist model prediction to dutching.db for backtesting.
-        with db_connection(args.dutching_db) as dutching_conn:
+        # Persist model prediction to PostgreSQL for backtesting.
+        with db_connection(args.db) as dutching_conn:
             save_model_prediction(
                 dutching_conn,
                 event_id=event.event_id,

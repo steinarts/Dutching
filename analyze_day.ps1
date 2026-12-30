@@ -1,13 +1,11 @@
-# analyze_day.ps1
+﻿# analyze_day.ps1
 # Kjøres morgen (f.eks. 08:00) via Task Scheduler.
 # Henter dagens NT FBL-events, kjører dutching-analyse og lagrer til DB.
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding           = [System.Text.Encoding]::UTF8
 
-$TOKEN    = "[REDACTED]"
 $ROOT     = "C:\projects\repos\dutching"
-$DB       = "$ROOT\dutching.db"
 $DATE_STR = (Get-Date).ToString("yyyy-MM-dd")
 $LOG      = "$ROOT\logs\analyze_$DATE_STR.log"
 
@@ -20,9 +18,7 @@ function Log($msg) {
 
 Log "=== analyze_day START (date=$DATE_STR) ==="
 
-$env:FOOTBALL_DATA_TOKEN = $TOKEN
-
-& python "$ROOT\main.py" --save-db $DB 2>&1 | ForEach-Object { Log ([string]$_) }
+& python "$ROOT\main.py" --save-db 2>&1 | ForEach-Object { Log ([string]$_) }
 
 if ($LASTEXITCODE -ne 0) {
     Log "ERROR: python exited with code $LASTEXITCODE"

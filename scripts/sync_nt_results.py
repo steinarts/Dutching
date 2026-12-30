@@ -16,7 +16,7 @@ Strategy:
 Usage
 -----
     python scripts/sync_nt_results.py
-    python scripts/sync_nt_results.py --db dutching.db --verbose
+    python scripts/sync_nt_results.py --verbose
     python scripts/sync_nt_results.py --lookback-hours 8
 """
 from __future__ import annotations
@@ -58,7 +58,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Sync NT livedata match results into nt_results table"
     )
-    parser.add_argument("--db", metavar="PATH", default="dutching.db")
+    parser.add_argument("--db", metavar="URL", help="PostgreSQL connection URL (default: DATABASE_URL)")
     parser.add_argument("--lookback-hours", type=int, default=6, metavar="N",
                         help="Consider events whose start_time is within the last N hours (default: 6)")
     parser.add_argument("--verbose", action="store_true")

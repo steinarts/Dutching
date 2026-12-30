@@ -6,8 +6,8 @@ for each one that doesn't already have a link.
 
 Usage
 -----
-    python scripts/link_events.py --date 2026-03-07 --db dutching.db
-    python scripts/link_events.py --date-from 2026-03-07 --date-to 2026-03-08 --db dutching.db
+    python scripts/link_events.py --date 2026-03-07
+    python scripts/link_events.py --date-from 2026-03-07 --date-to 2026-03-08
     python scripts/link_events.py --date-from 2026-03-01 --date-to 2026-03-31 --verbose
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -38,7 +39,7 @@ def parse_args() -> argparse.Namespace:
     grp.add_argument("--date", metavar="YYYY-MM-DD")
     grp.add_argument("--date-from", metavar="YYYY-MM-DD")
     parser.add_argument("--date-to", metavar="YYYY-MM-DD")
-    parser.add_argument("--db", metavar="PATH", default="dutching.db")
+    parser.add_argument("--db", metavar="URL", help="PostgreSQL connection URL (default: DATABASE_URL)")
     parser.add_argument(
         "--verbose", "-v",
         action="store_true",
@@ -76,8 +77,9 @@ def main() -> None:
             sql += " AND start_time >= ?"
             params.append(date_from)
         if date_to:
-            sql += " AND start_time < date(?, '+1 day')"
-            params.append(date_to)
+            next_day = (date.fromisoformat(date_to) + timedelta(days=1)).isoformat()
+            sql += " AND start_time < ?"
+            params.append(next_day)
         sql += " ORDER BY start_time"
 
         rows = conn.execute(sql, params).fetchall()

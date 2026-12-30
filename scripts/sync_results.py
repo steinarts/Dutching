@@ -1,7 +1,7 @@
 """
 CLI: Batch-prefetch football-data.org match results for a competition/period.
 
-Fetches matches and upserts them into the local SQLite cache (fd_matches table).
+Fetches matches and upserts them into PostgreSQL (fd_matches table).
 
 Usage
 -----
@@ -10,7 +10,6 @@ Usage
         --date-from 2026-03-01 \\
         --date-to   2026-03-31 \\
         --status    FINISHED \\
-        --db        dutching.db
 
     # Multiple competitions in one call:
     python scripts/sync_results.py \\
@@ -18,7 +17,6 @@ Usage
         --date-from 2026-03-01 \\
         --date-to   2026-03-31 \\
         --status    FINISHED \\
-        --db        dutching.db
 
 Environment
 -----------
@@ -53,7 +51,7 @@ from results.api_sports_provider import (
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Sync football match results to local SQLite cache"
+        description="Sync football match results to PostgreSQL"
     )
     parser.add_argument(
         "--competition",
@@ -80,8 +78,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--db",
         metavar="PATH",
-        default="dutching.db",
-        help="Path to SQLite database (default: dutching.db)",
+        help="PostgreSQL connection URL (default: DATABASE_URL)",
     )
     parser.add_argument(
         "--verbose",

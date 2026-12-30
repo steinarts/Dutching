@@ -9,7 +9,7 @@ Usage
     python main.py                    # today's events
     python main.py --date 2025-03-10  # specific date
     python main.py --date 2025-03-10 --min-edge 0.03
-    python main.py --date 2025-03-10 --save-db dutching.db
+    python main.py --date 2025-03-10 --save-db
     python main.py --verbose          # show debug logging
 """
 from __future__ import annotations
@@ -60,8 +60,10 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--save-db",
-        metavar="PATH",
-        help="Optional path to SQLite database to persist results",
+        nargs="?",
+        const="",
+        metavar="URL",
+        help="Persist results to PostgreSQL (default: DATABASE_URL; optionally supply a URL)",
     )
     parser.add_argument(
         "--verbose",
@@ -105,16 +107,16 @@ def main() -> None:
 
     print_summary(all_findings, min_edge=args.min_edge, max_edge=args.max_edge)
 
-    if args.save_db and all_findings:
-        _persist(args.save_db, events, all_findings)
+    if args.save_db is not None and all_findings:
+        _persist(args.save_db or None, events, all_findings)
 
 
-def _persist(db_path: str, events, findings) -> None:
+def _persist(database_url: str | None, events, findings) -> None:
     try:
         from db import db_connection, init_db, save_event_full, save_findings_batch, enrich_findings_u25_v2, enrich_findings_negbin, apply_negbin_k_filter
 
-        print(f"\nSaving results to {db_path} ...")
-        with db_connection(db_path) as conn:
+        print(f"\nSaving results to {database_url or 'DATABASE_URL'} ...")
+        with db_connection(database_url) as conn:
             init_db(conn)
             for event in events:
                 save_event_full(conn, event)
@@ -122,7 +124,7 @@ def _persist(db_path: str, events, findings) -> None:
             findings = enrich_findings_negbin(conn, findings)
             findings = apply_negbin_k_filter(findings)
             save_findings_batch(conn, findings)
-        print(f"Saved {len(findings)} finding(s) to {db_path}")
+        print(f"Saved {len(findings)} finding(s) to PostgreSQL")
     except Exception as exc:
         print(f"Warning: could not save to database: {exc}", file=sys.stderr)
 

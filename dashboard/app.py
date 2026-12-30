@@ -1,7 +1,7 @@
 """
 Flask dashboard for the dutching system.
 
-Reads directly from dutching.db (read-only) and exposes:
+Reads directly from PostgreSQL (read-only) and exposes:
   GET /                         – main dashboard page
   GET /api/alerts               – health / data-quality issues
   GET /api/performance          – findings + value-bets stats (?period=7d|30d|all)
@@ -15,19 +15,19 @@ Reads directly from dutching.db (read-only) and exposes:
 
 Usage
 -----
-  python dashboard/app.py --db dutching.db --port 5001
+  python dashboard/app.py --port 5001  # DATABASE_URL must be set
 """
 from __future__ import annotations
 
 import argparse
 import os
-import sqlite3
 import sys
 from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from typing import Generator
 
 from flask import Flask, jsonify, render_template, request, Response
+import psycopg
 
 # ── Add project root to sys.path so we can import backtest.py ─────────────────
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,6 +35,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from backtest import run_backtest, _market_key, _infer_win  # type: ignore[import]
+from db import db_connection
 
 app = Flask(__name__)
 # ── Competition code → full name ──────────────────────────────────────────────
@@ -307,18 +308,15 @@ def _1x2_model_score(row: dict) -> int | None:
     return score
 
 
-_DB_PATH: str = "dutching.db"
+_DATABASE_URL: str | None = None
 
 
 @contextmanager
-def _db() -> Generator[sqlite3.Connection, None, None]:
-    """Open dutching.db in read-only WAL mode."""
-    conn = sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True)
-    conn.row_factory = sqlite3.Row
-    try:
+def _db() -> Generator[psycopg.Connection, None, None]:
+    """Open a read-only PostgreSQL transaction for a dashboard request."""
+    with db_connection(_DATABASE_URL) as conn:
+        conn.execute("SET TRANSACTION READ ONLY")
         yield conn
-    finally:
-        conn.close()
 
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
@@ -362,7 +360,7 @@ def _dedup_bt_rows(rows: list) -> list:
 
 
 def _vb_match_rows(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     market_type: str,
     competition_code: str | None = None,
 ) -> list[dict]:
@@ -372,7 +370,7 @@ def _vb_match_rows(
     Optionally filtered to a single competition_code via the
     nt_event_result_link / fd_matches join.
 
-    @param conn: open read-only sqlite3 connection
+    @param conn: open read-only PostgreSQL connection
     @param market_type: display key e.g. "CS", "1X2", "OU2.5"
     @param competition_code: optional league filter
     @return: list of match-row dicts
@@ -493,7 +491,7 @@ def api_alerts() -> Response:
             SELECT COUNT(*)
             FROM fd_matches
             WHERE status NOT IN ('FINISHED', 'POSTPONED', 'CANCELLED')
-              AND datetime(utc_date, '+150 minutes') < datetime('now')
+              AND utc_date::timestamptz + INTERVAL '150 minutes' < CURRENT_TIMESTAMP
         """).fetchone()[0]
 
         # Last fetched_at from events
@@ -545,7 +543,7 @@ def api_performance() -> Response:
     date_from = _period_from(period)
 
     # ── Findings via run_backtest ─────────────────────────────────────────────
-    with sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True) as conn:
+    with _db() as conn:
         _, summary = run_backtest(conn, date_from=date_from)
 
     findings_pl = summary.actual_roi * summary.evaluable if summary.evaluable else 0.0
@@ -678,7 +676,7 @@ def api_per_market() -> Response:
             "SELECT finding_id, strategy_tag FROM finding_strategies"
         ).fetchall():
             tag_map.setdefault(fid, []).append(tag)
-    with sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True) as conn:
+    with _db() as conn:
         all_bt, _ = run_backtest(conn)
     all_bt = _dedup_bt_rows(all_bt)
     all_strat_tags = sorted({tag for tags in tag_map.values() for tag in tags})
@@ -736,7 +734,7 @@ def api_per_league() -> Response:
         for r in meta_rows
     }
 
-    with sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True) as conn:
+    with _db() as conn:
         bt_rows, _ = run_backtest(conn)
     bt_rows = _dedup_bt_rows(bt_rows)
 
@@ -794,7 +792,7 @@ def api_strategy(tag: str) -> Response:
     @return: JSON response
     @throws: 500 on database error
     """
-    with sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True) as conn:
+    with _db() as conn:
         bt_rows, _ = run_backtest(conn)
     bt_rows = _dedup_bt_rows(bt_rows)
 
@@ -1119,8 +1117,7 @@ def api_segment_chart() -> Response:
     # ── market / league segment types: use bt_rows ────────────────────────────
     vb_extra: list[dict] = []
     tag_map: dict[int, list[str]] = {}
-    with sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True) as conn:
-        conn.row_factory = sqlite3.Row
+    with _db() as conn:
         bt_rows, _ = run_backtest(conn)
         if seg_type == "market":
             for fid, t in conn.execute(
@@ -1663,7 +1660,7 @@ def api_bankroll() -> Response:
     @return: JSON list of {date, flat, kelly}
     @throws: 500 on database error
     """
-    with sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True) as conn:
+    with _db() as conn:
         rows, _ = run_backtest(conn)
 
     # Filter to evaluable rows only, sorted by start_time
@@ -1719,7 +1716,7 @@ def api_calibration() -> Response:
         ("20%+",   0.20, float("inf")),
     ]
 
-    with sqlite3.connect(f"file:{_DB_PATH}?mode=ro", uri=True) as conn:
+    with _db() as conn:
         rows, _ = run_backtest(conn)
 
     evaluable = [r for r in rows if r.won is not None]
@@ -1795,8 +1792,8 @@ def api_upcoming() -> Response:
                 nr.home_goals,
                 nr.away_goals,
                 nr.raw_status               AS result_status,
-                COALESCE(f.model_family, '') AS model_family,
-                (SELECT GROUP_CONCAT(fs.strategy_tag, ', ')
+                MAX(COALESCE(f.model_family, '')) AS model_family,
+                (SELECT STRING_AGG(fs.strategy_tag, ', ')
                  FROM finding_strategies fs
                  WHERE fs.strategy_tag IN ('OU_P_2.8_4.0_E15', 'U25_POISSON_V2_1')
                    AND EXISTS (
@@ -1838,7 +1835,10 @@ def api_upcoming() -> Response:
                     )
                 )
               )
-            GROUP BY f.event_id, f.target_selection_name, f.target_market_name
+            GROUP BY f.event_id, f.event_name, f.start_time,
+                     f.target_selection_name, f.target_market_name,
+                     mp.lambda_home, mp.lambda_away,
+                     nr.home_goals, nr.away_goals, nr.raw_status
             ORDER BY f.start_time, MAX(f.edge) DESC
         """, [lookback, cutoff]).fetchall()
 
@@ -2004,8 +2004,8 @@ def api_clv() -> Response:
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Dutching dashboard")
     parser.add_argument(
-        "--db", default="dutching.db",
-        help="Path to dutching.db (default: dutching.db)",
+        "--db", "--database-url", dest="database_url",
+        help="PostgreSQL connection URL (default: DATABASE_URL)",
     )
     parser.add_argument(
         "--port", type=int, default=5001,
@@ -2021,12 +2021,11 @@ def _parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
     args = _parse_args()
 
-    # Resolve DB path relative to CWD or absolute
-    _DB_PATH = os.path.abspath(args.db)
-    if not os.path.exists(_DB_PATH):
-        print(f"[ERROR] Database not found: {_DB_PATH}", file=sys.stderr)
-        sys.exit(1)
+    from database import resolve_database_url
 
-    print(f"[dutching-dashboard] DB: {_DB_PATH}")
+    _DATABASE_URL = resolve_database_url(args.database_url)
+    with _db() as conn:
+        conn.execute("SELECT 1")
+    print("[dutching-dashboard] Connected to PostgreSQL")
     print(f"[dutching-dashboard] Listening on http://{args.host}:{args.port}")
     app.run(host=args.host, port=args.port, debug=False)

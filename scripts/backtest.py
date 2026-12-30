@@ -7,9 +7,9 @@ football-data.org. Run sync_results.py first to refresh match statuses.
 Usage
 -----
     # After running sync_results with --status FINISHED for the same dates:
-    python scripts/backtest.py --date 2026-03-07 --db dutching.db
-    python scripts/backtest.py --date-from 2026-03-01 --date-to 2026-03-31 --db dutching.db
-    python scripts/backtest.py --date 2026-03-07 --market OU --db dutching.db --verbose
+    python scripts/backtest.py --date 2026-03-07
+    python scripts/backtest.py --date-from 2026-03-01 --date-to 2026-03-31
+    python scripts/backtest.py --date 2026-03-07 --market OU --verbose
 """
 from __future__ import annotations
 
@@ -57,8 +57,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--db",
         metavar="PATH",
-        default="dutching.db",
-        help="Path to SQLite database (default: dutching.db)",
+        help="PostgreSQL connection URL (default: DATABASE_URL)",
     )
     parser.add_argument(
         "--verbose",

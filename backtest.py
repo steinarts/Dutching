@@ -32,11 +32,11 @@ Workflow (to run a real backtest after games are played):
   # Step 1 – Refresh FD statuses + scores
   python scripts/sync_results.py \\
       --competition PL SA FL1 BL1 PD ELC PPL CL \\
-      --date-from YYYY-MM-DD --date-to YYYY-MM-DD \\
-      --db dutching.db
+      --date-from YYYY-MM-DD --date-to YYYY-MM-DD
+  # DATABASE_URL must point to PostgreSQL before running either command.
 
   # Step 2 – Run backtest
-  python scripts/backtest.py --db dutching.db --date YYYY-MM-DD
+  python scripts/backtest.py --date YYYY-MM-DD
 
 Usage as a module:
   from backtest import run_backtest, BacktestRow
@@ -45,8 +45,9 @@ Usage as a module:
 from __future__ import annotations
 
 import re
-import sqlite3
+import psycopg
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 
 
 # ── Win-condition inference ────────────────────────────────────────────────────
@@ -194,7 +195,7 @@ WHERE 1=1
 
 
 def run_backtest(
-    conn: sqlite3.Connection,
+    conn: psycopg.Connection,
     date_from: str | None = None,
     date_to:   str | None = None,
     market_type: str | None = None,
@@ -224,8 +225,9 @@ def run_backtest(
         params.append(date_from)
     if date_to:
         # Include full day
-        sql += " AND f.start_time < date(?, '+1 day')"
-        params.append(date_to)
+        next_day = (date.fromisoformat(date_to) + timedelta(days=1)).isoformat()
+        sql += " AND f.start_time < ?"
+        params.append(next_day)
     if market_type:
         sql += " AND UPPER(f.target_market_name) LIKE ?"
         params.append(f"%{market_type.upper()}%")

@@ -11,10 +11,7 @@
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding           = [System.Text.Encoding]::UTF8
 
-$TOKEN           = "[REDACTED]"
-$API_SPORTS_TOKEN = "[REDACTED]"
 $ROOT     = "C:\projects\repos\dutching"
-$DB       = "$ROOT\dutching.db"
 $DATE_STR  = (Get-Date).ToString("yyyy-MM-dd")
 $DATE_FROM = (Get-Date).AddDays(-7).ToString("yyyy-MM-dd")
 $LOG       = "$ROOT\logs\sync_$DATE_STR.log"
@@ -36,14 +33,10 @@ function Log($msg) {
 
 Log "=== sync_backtest START (date=$DATE_STR, window=$DATE_FROM..$DATE_STR) ==="
 
-$env:FOOTBALL_DATA_TOKEN = $TOKEN
-$env:API_SPORTS_TOKEN    = $API_SPORTS_TOKEN
-
 # ── 1. NT livedata-resultater (direkte, ingen auth, dekker alle ligaer) ───────
 Log "--- Step 1: sync_nt_results (siste 30 timer) ---"
 & python "$ROOT\scripts\sync_nt_results.py" `
     --lookback-hours 30 `
-    --db             $DB `
     2>&1 | ForEach-Object { Log ([string]$_) }
 if ($LASTEXITCODE -ne 0) {
     Log "WARNING sync_nt_results exited with code $LASTEXITCODE — continuing"
@@ -55,7 +48,6 @@ Log "--- Step 2: sync_results ($DATE_FROM .. $DATE_STR) ---"
     --competition @COMPETITIONS `
     --date-from $DATE_FROM `
     --date-to   $DATE_STR `
-    --db        $DB `
     2>&1 | ForEach-Object { Log ([string]$_) }
 if ($LASTEXITCODE -ne 0) {
     Log "WARNING sync_results exited with code $LASTEXITCODE — continuing"
@@ -66,7 +58,6 @@ Log "--- Step 3: link_events ($DATE_FROM .. $DATE_STR) ---"
 & python "$ROOT\scripts\link_events.py" `
     --date-from $DATE_FROM `
     --date-to   $DATE_STR `
-    --db        $DB `
     2>&1 | ForEach-Object { Log ([string]$_) }
 if ($LASTEXITCODE -ne 0) {
     Log "WARNING link_events exited with code $LASTEXITCODE — continuing"
@@ -76,7 +67,6 @@ if ($LASTEXITCODE -ne 0) {
 Log "--- Step 4: backtest ---"
 & python "$ROOT\scripts\backtest.py" `
     --date    $DATE_STR `
-    --db      $DB `
     --verbose `
     2>&1 | ForEach-Object { Log ([string]$_) }
 if ($LASTEXITCODE -ne 0) {

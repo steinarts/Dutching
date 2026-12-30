@@ -1,8 +1,8 @@
 """
-Sync Norsk Tipping FBL odds into the local dutching.db.
+Sync Norsk Tipping FBL odds into PostgreSQL.
 
 Fetches all events and their markets/selections for the requested date via the
-NT API, then persists them to the local SQLite database:
+NT API, then persists them to the configured PostgreSQL database:
 
   events       – one row per event (INSERT OR REPLACE)
   markets      – one row per market per event (INSERT OR REPLACE)
@@ -42,7 +42,6 @@ from db import db_connection, init_db, save_event_full
 
 OSLO_TZ = pytz.timezone("Europe/Oslo")
 
-_DEFAULT_DB  = str(Path(__file__).parent.parent / "dutching.db")
 _DEFAULT_LOG = Path(__file__).parent.parent / "logs" / "sync_nt_odds.log"
 
 
@@ -50,7 +49,7 @@ _DEFAULT_LOG = Path(__file__).parent.parent / "logs" / "sync_nt_odds.log"
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Sync Norsk Tipping FBL odds to local SQLite database"
+        description="Sync Norsk Tipping FBL odds to PostgreSQL"
     )
     parser.add_argument(
         "--date",
@@ -59,9 +58,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--dutching-db",
-        metavar="PATH",
-        default=_DEFAULT_DB,
-        help=f"SQLite database path (default: {_DEFAULT_DB})",
+        metavar="URL",
+        help="PostgreSQL connection URL (default: DATABASE_URL)",
     )
     parser.add_argument(
         "--verbose",

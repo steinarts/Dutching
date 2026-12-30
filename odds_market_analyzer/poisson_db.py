@@ -1,5 +1,5 @@
 """
-SQLite persistence for Poisson fit results.
+PostgreSQL persistence for Poisson fit results.
 
 Tables
 ------
@@ -13,48 +13,20 @@ match_fingerprint
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import datetime, timezone
-from pathlib import Path
 
-DEFAULT_DB: Path = Path(__file__).parent.parent / "poisson_fits.db"
-
-_CREATE_FITS_TABLE = """
-CREATE TABLE IF NOT EXISTS poisson_fits (
-    event_id     TEXT NOT NULL,
-    event_name   TEXT NOT NULL,
-    start_time   TEXT,
-    lambda_home  REAL NOT NULL,
-    lambda_away  REAL NOT NULL,
-    lambda_total REAL NOT NULL,
-    loss         REAL NOT NULL,
-    fetched_at   TEXT NOT NULL,
-    PRIMARY KEY (event_id, fetched_at)
-)
-"""
-
-_CREATE_FINGERPRINT_TABLE = """
-CREATE TABLE IF NOT EXISTS match_fingerprint (
-    event_id         TEXT PRIMARY KEY,
-    fetched_at       TEXT NOT NULL,
-    lambda_home      REAL NOT NULL,
-    lambda_away      REAL NOT NULL,
-    lambda_total     REAL NOT NULL,
-    loss_poisson     REAL NOT NULL,
-    loss_dc          REAL NOT NULL,
-    top_scores_json  TEXT NOT NULL,
-    heatmap_blob     BLOB,
-    fingerprint_json TEXT NOT NULL
-)
-"""
+from db import db_connection
 
 
-def init_db(db_path: Path = DEFAULT_DB) -> None:
-    """Create both tables if they do not already exist."""
-    with sqlite3.connect(db_path) as conn:
-        conn.execute(_CREATE_FITS_TABLE)
-        conn.execute(_CREATE_FINGERPRINT_TABLE)
-        conn.commit()
+DEFAULT_DB: str | None = None
+
+
+def init_db(db_path: str | None = DEFAULT_DB) -> None:
+    """Create the shared application schema if it does not already exist."""
+    from db import init_db as init_application_db
+
+    with db_connection(db_path) as conn:
+        init_application_db(conn)
 
 
 def save_fit(
@@ -65,24 +37,31 @@ def save_fit(
     lambda_away: float,
     loss: float,
     *,
-    db_path: Path = DEFAULT_DB,
+    db_path: str | None = DEFAULT_DB,
     fetched_at: str | None = None,
 ) -> None:
     """Insert a Poisson fit snapshot into poisson_fits.
 
-    Uses INSERT OR REPLACE keyed on (event_id, fetched_at), so re-running
+    Uses an upsert keyed on (event_id, fetched_at), so re-running
     within the same second is idempotent.
     """
     if fetched_at is None:
         fetched_at = datetime.now(timezone.utc).isoformat()
     lambda_total = lambda_home + lambda_away
-    with sqlite3.connect(db_path) as conn:
+    with db_connection(db_path) as conn:
         conn.execute(
             """
-            INSERT OR REPLACE INTO poisson_fits
+            INSERT INTO poisson_fits
                 (event_id, event_name, start_time,
                  lambda_home, lambda_away, lambda_total, loss, fetched_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (event_id, fetched_at) DO UPDATE SET
+                event_name = EXCLUDED.event_name,
+                start_time = EXCLUDED.start_time,
+                lambda_home = EXCLUDED.lambda_home,
+                lambda_away = EXCLUDED.lambda_away,
+                lambda_total = EXCLUDED.lambda_total,
+                loss = EXCLUDED.loss
             """,
             (event_id, event_name, start_time,
              lambda_home, lambda_away, lambda_total, loss, fetched_at),
@@ -134,7 +113,7 @@ def save_fingerprint(
     result: dict,
     *,
     heatmap_blob: bytes | None = None,
-    db_path: Path = DEFAULT_DB,
+    db_path: str | None = DEFAULT_DB,
     fetched_at: str | None = None,
 ) -> None:
     """Upsert a match fingerprint (one row per event_id, always latest).
@@ -149,7 +128,7 @@ def save_fingerprint(
         Optional PNG bytes of the score-matrix heatmap.  Pass ``None``
         (default) to store NULL — the column is reserved for future use.
     db_path
-        SQLite database path.
+        PostgreSQL connection URL, or None to use DATABASE_URL.
     fetched_at
         UTC ISO-8601 timestamp.  Defaults to now.
     """
@@ -162,15 +141,25 @@ def save_fingerprint(
     top_scores_json = json.dumps(result["top_scores"])
     fingerprint_json = json.dumps(fingerprint)
 
-    with sqlite3.connect(db_path) as conn:
+    with db_connection(db_path) as conn:
         conn.execute(
             """
-            INSERT OR REPLACE INTO match_fingerprint
+            INSERT INTO poisson_match_fingerprint
                 (event_id, fetched_at,
                  lambda_home, lambda_away, lambda_total,
                  loss_poisson, loss_dc,
                  top_scores_json, heatmap_blob, fingerprint_json)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (event_id) DO UPDATE SET
+                fetched_at = EXCLUDED.fetched_at,
+                lambda_home = EXCLUDED.lambda_home,
+                lambda_away = EXCLUDED.lambda_away,
+                lambda_total = EXCLUDED.lambda_total,
+                loss_poisson = EXCLUDED.loss_poisson,
+                loss_dc = EXCLUDED.loss_dc,
+                top_scores_json = EXCLUDED.top_scores_json,
+                heatmap_blob = EXCLUDED.heatmap_blob,
+                fingerprint_json = EXCLUDED.fingerprint_json
             """,
             (
                 event_id, fetched_at,
