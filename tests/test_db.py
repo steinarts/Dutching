@@ -61,6 +61,75 @@ class TestDatabaseInitialization:
             cursor = conn.execute("SELECT COUNT(*) FROM events")
             assert cursor.fetchone()[0] == 0
 
+    def test_init_db_widens_result_link_ids_for_large_provider_ids(
+        self, postgres_database
+    ):
+        match_id = 99_120_001_001
+        event = Event(
+            event_id="nff-result-event",
+            event_name="Home - Away",
+            start_time="2026-03-14T15:00:00+00:00",
+        )
+        with db_connection(postgres_database) as conn:
+            init_db(conn)
+            conn.execute(
+                "DROP VIEW value_bets_results"
+            )
+            conn.execute("DROP VIEW value_bets_clv")
+            conn.execute(
+                "ALTER TABLE nt_event_result_link "
+                "ALTER COLUMN fd_match_id TYPE INTEGER"
+            )
+            conn.execute(
+                "CREATE VIEW value_bets_results AS "
+                "SELECT fd_match_id FROM nt_event_result_link"
+            )
+
+            init_db(conn)
+            data_type = conn.execute(
+                """
+                SELECT data_type
+                FROM information_schema.columns
+                WHERE table_schema = current_schema()
+                  AND table_name = 'nt_event_result_link'
+                  AND column_name = 'fd_match_id'
+                """
+            ).fetchone()[0]
+            assert data_type == "bigint"
+
+            save_event(conn, event)
+            conn.execute(
+                """
+                INSERT INTO fd_matches
+                    (fd_match_id, competition_code, utc_date, status,
+                     home_name, away_name, home_goals, away_goals,
+                     fetched_at, provider)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    match_id, "NFF", event.start_time, "FINISHED",
+                    "Home", "Away", 2, 1, event.start_time, "fotball.no",
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO nt_event_result_link
+                    (nt_event_id, fd_match_id, match_confidence,
+                     match_method, linked_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    event.event_id, match_id, 1.0, "exact", event.start_time,
+                ),
+            )
+            linked_id = conn.execute(
+                "SELECT fd_match_id FROM nt_event_result_link "
+                "WHERE nt_event_id = ?",
+                (event.event_id,),
+            ).fetchone()[0]
+
+        assert linked_id == match_id
+
     def test_init_db_preserves_unknown_market_history(self, postgres_database):
         event = Event(
             event_id="unknown-event",

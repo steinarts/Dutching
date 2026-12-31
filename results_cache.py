@@ -116,6 +116,11 @@ def upsert_normalized_rows(
                  season_start, season_end, last_updated, fetched_at, provider)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(fd_match_id) DO UPDATE SET
+                competition_code = CASE
+                    WHEN fd_matches.provider = excluded.provider
+                    THEN excluded.competition_code
+                    ELSE fd_matches.competition_code
+                END,
                 status       = excluded.status,
                 home_goals   = excluded.home_goals,
                 away_goals   = excluded.away_goals,
@@ -151,6 +156,7 @@ def get_candidate_matches(
     utc_date: str,
     window_hours: int = 2,
     competition_code: str | None = None,
+    provider: str | None = None,
 ) -> list[dict]:
     """
     Return fd_matches rows within ±window_hours of utc_date.
@@ -162,23 +168,21 @@ def get_candidate_matches(
     lo = (pivot - timedelta(hours=window_hours)).strftime("%Y-%m-%dT%H:%M:%S")
     hi = (pivot + timedelta(hours=window_hours)).strftime("%Y-%m-%dT%H:%M:%S")
 
+    filters = ["utc_date >= ?", "utc_date <= ?"]
+    params = [lo, hi]
     if competition_code:
-        sql = """
-            SELECT * FROM fd_matches
-            WHERE utc_date >= ? AND utc_date <= ?
-              AND competition_code = ?
-            ORDER BY utc_date
-        """
-        params = (lo, hi, competition_code)
-    else:
-        sql = """
-            SELECT * FROM fd_matches
-            WHERE utc_date >= ? AND utc_date <= ?
-            ORDER BY utc_date
-        """
-        params = (lo, hi)
+        filters.append("competition_code = ?")
+        params.append(competition_code)
+    if provider:
+        filters.append("provider = ?")
+        params.append(provider)
+    sql = (
+        "SELECT * FROM fd_matches WHERE "
+        + " AND ".join(filters)
+        + " ORDER BY utc_date"
+    )
 
-    cur = conn.execute(sql, params)
+    cur = conn.execute(sql, tuple(params))
     rows = cur.fetchall()
     return [_row_to_dict(cur, r) for r in rows]
 

@@ -111,7 +111,7 @@ CREATE INDEX IF NOT EXISTS idx_fd_teams_date
 CREATE TABLE IF NOT EXISTS nt_event_result_link (
     nt_event_id      TEXT PRIMARY KEY
                          REFERENCES events(event_id),
-    fd_match_id      INTEGER NOT NULL
+    fd_match_id      BIGINT NOT NULL
                          REFERENCES fd_matches(fd_match_id),
     match_confidence REAL NOT NULL,
     match_method     TEXT NOT NULL,
@@ -437,6 +437,7 @@ def init_db(conn: psycopg.Connection) -> None:
     _migrate_value_bets_dedup(conn)
     _migrate_odds_history(conn)
     _migrate_fd_matches(conn)
+    _migrate_nt_event_result_link(conn)
     _migrate_events_utc(conn)
     _migrate_events_tournament(conn)
     _migrate_findings_dedup(conn)
@@ -624,6 +625,30 @@ def _migrate_fd_matches(conn: psycopg.Connection) -> None:
     for col, col_def in new_columns:
         if col not in existing:
             conn.execute(f"ALTER TABLE fd_matches ADD COLUMN {col} {col_def}")
+
+
+def _migrate_nt_event_result_link(conn: psycopg.Connection) -> None:
+    """Widen linked provider IDs to match fd_matches' BIGINT primary key."""
+    row = conn.execute(
+        """
+        SELECT data_type
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'nt_event_result_link'
+          AND column_name = 'fd_match_id'
+        """
+    ).fetchone()
+    if row is None:
+        raise RuntimeError(
+            "nt_event_result_link.fd_match_id is missing after schema creation."
+        )
+    if row[0] != "bigint":
+        conn.execute("DROP VIEW IF EXISTS value_bets_results")
+        conn.execute("DROP VIEW IF EXISTS value_bets_clv")
+        conn.execute(
+            "ALTER TABLE nt_event_result_link "
+            "ALTER COLUMN fd_match_id TYPE BIGINT"
+        )
 
 
 def _migrate_events_utc(conn: psycopg.Connection) -> None:

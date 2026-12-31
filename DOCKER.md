@@ -15,11 +15,13 @@ Requirements: Docker Engine and Docker Compose v2.
 
 1. Copy `.env.example` to `.env`.
 2. Set `POSTGRES_PASSWORD` and use the same credentials in `DATABASE_URL`.
-   Set API tokens if the analyzer needs to fetch results and odds.
-3. Start the services:
+   Set API tokens if the analyzer needs to fetch results and odds. `IMAGE_TAG`
+   defaults to `latest`; use a `sha-<commit>` tag to pin a specific image.
+3. Pull the configured images and start the services:
 
    ```sh
-   docker compose up --build -d
+   docker compose pull
+   docker compose up -d
    ```
 
 The dashboard is available at <http://localhost:5001>. PostgreSQL is published
@@ -91,6 +93,30 @@ docker compose run --rm dutching python scripts/backfill_results.py --execute
 
 An optional `--date-from YYYY-MM-DD --date-to YYYY-MM-DD` limits the interval.
 The command is idempotent and can be rerun after partial provider failures.
+
+## Manual Fotball.no result import
+
+Fotball.no is Norges Fotballforbund's source for Norwegian competitions, not a
+comprehensive source for foreign leagues and cups. Download the Excel calendar
+for each tournament manually. The importer accepts multiple files, runs in
+dry-run mode by default, and links only unresolved events with a matching
+tournament name, team names, and kickoff time.
+
+On Windows, mount the download folder read-only into the one-off container,
+then pass one `--file` for each tournament:
+
+```powershell
+docker compose run --rm -v "C:\Users\stein\Downloads:/imports:ro" dutching `
+  python scripts/import_fotball_no_results.py --file /imports/Eliteserien.xlsx
+```
+
+Review the dry-run counts before importing:
+
+```powershell
+docker compose run --rm -v "C:\Users\stein\Downloads:/imports:ro" dutching `
+  python scripts/import_fotball_no_results.py `
+  --file /imports/Eliteserien.xlsx --file /imports/NM.xlsx --execute
+```
 
 For database tests, start PostgreSQL and provide the test database URL:
 
