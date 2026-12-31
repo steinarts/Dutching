@@ -833,6 +833,25 @@ def save_finding(conn: psycopg.Connection, finding: Finding) -> None:
              model_tag, lambda_home, lambda_away,
              lambda_negbin_h, lambda_negbin_a, k_negbin, edge_negbin)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (event_id, target_selection_name, target_market_name)
+        DO UPDATE SET
+            event_name = EXCLUDED.event_name,
+            start_time = EXCLUDED.start_time,
+            target_odds = EXCLUDED.target_odds,
+            cover_selections_json = EXCLUDED.cover_selections_json,
+            o_cover = EXCLUDED.o_cover,
+            edge = EXCLUDED.edge,
+            found_at = EXCLUDED.found_at,
+            model_family = EXCLUDED.model_family,
+            market_group = EXCLUDED.market_group,
+            ou_line = EXCLUDED.ou_line,
+            model_tag = EXCLUDED.model_tag,
+            lambda_home = EXCLUDED.lambda_home,
+            lambda_away = EXCLUDED.lambda_away,
+            lambda_negbin_h = EXCLUDED.lambda_negbin_h,
+            lambda_negbin_a = EXCLUDED.lambda_negbin_a,
+            k_negbin = EXCLUDED.k_negbin,
+            edge_negbin = EXCLUDED.edge_negbin
         RETURNING id
         """,
         (

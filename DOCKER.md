@@ -4,6 +4,11 @@ Dutching uses PostgreSQL 17. Docker Compose runs a dedicated PostgreSQL
 container, the scheduled analyzer, and the dashboard. The PostgreSQL data is
 stored in the named `postgres_data` volume.
 
+The analyzer runs for today's matches every 30 minutes and analyzes the next
+six dates once per day. It saves fetched markets and odds even when no
+dutching findings are produced. Historical result backfills fetch match
+results only; they cannot recreate historical Norsk Tipping odds.
+
 ## Local setup
 
 Requirements: Docker Engine and Docker Compose v2.

@@ -203,6 +203,39 @@ class TestFindingPersistence:
             assert row[0] == 1.95
             assert abs(row[1] - 0.083) < 0.001
 
+    def test_save_finding_updates_existing_finding(self, postgres_database):
+        finding = Finding(
+            event_name="Test Match",
+            start_time="2025-03-15T15:00:00Z",
+            event_id="e1",
+            target_market_name="Over/Under 2.5",
+            target_selection_name="Over 2.5",
+            target_odds=1.95,
+            cover_selections=[("2-1", 3.5)],
+            o_cover=1.80,
+            edge=0.083,
+        )
+
+        with db_connection(postgres_database) as conn:
+            init_db(conn)
+            save_finding(conn, finding)
+            finding.target_odds = 2.05
+            finding.edge = 0.10
+            save_finding(conn, finding)
+
+            row = conn.execute(
+                """
+                SELECT COUNT(*), MAX(target_odds), MAX(edge)
+                FROM findings
+                WHERE event_id = ?
+                """,
+                (finding.event_id,),
+            ).fetchone()
+
+        assert row[0] == 1
+        assert row[1] == 2.05
+        assert abs(row[2] - 0.10) < 0.001
+
     def test_save_finding_with_model_metadata(self, postgres_database):
         """Test saving finding with model metadata."""
         finding = Finding(

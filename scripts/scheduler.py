@@ -2,10 +2,11 @@
 Runs the Dutching analyzer on a fixed schedule inside the Docker container.
 
 Executes ``main.py --save-db`` every 30 minutes (aligned to :00/:30), but only
-while the current time (Europe/Oslo) is between 12:00 and 23:00. API-Sports
-results are fetched once per day to stay within the documented free-tier quota.
-External results are rechecked over a rolling seven-day window and linked to NT
-events after each provider sync.
+while the current time (Europe/Oslo) is between 12:00 and 23:00. It also
+analyzes the next six dates once per local day, for a seven-day window including
+today. API-Sports results are fetched once per day to stay within the
+documented free-tier quota. External results are rechecked over a rolling
+seven-day window and linked to NT events after each provider sync.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ TZ = pytz.timezone("Europe/Oslo")
 START_HOUR = 12
 END_HOUR = 23
 RESULT_LOOKBACK_DAYS = 7
+UPCOMING_ANALYSIS_DAYS = 7
 FD_RESULT_COMPETITIONS = [
     "PL", "SA", "FL1", "BL1", "PD", "ELC", "PPL", "CL", "EC",
 ]
@@ -46,8 +48,27 @@ def _should_sync_api_sports(last_sync_date: date | None, now: datetime) -> bool:
     return last_sync_date != now.date()
 
 
+def _should_analyze_upcoming(
+    last_analysis_date: date | None, now: datetime
+) -> bool:
+    return last_analysis_date != now.astimezone(TZ).date()
+
+
 def _run(command: list[str]) -> None:
     subprocess.run(command, check=False)
+
+
+def _analyze_upcoming(now: datetime) -> None:
+    today = now.astimezone(TZ).date()
+    for days_ahead in range(1, UPCOMING_ANALYSIS_DAYS):
+        target_date = today + timedelta(days=days_ahead)
+        print(f"[scheduler] analyzing upcoming events for {target_date}")
+        _run([
+            sys.executable,
+            "main.py",
+            "--date", target_date.isoformat(),
+            "--save-db",
+        ])
 
 
 def _sync_results(include_api_sports: bool, now: datetime | None = None) -> None:
@@ -92,6 +113,7 @@ def _sync_results(include_api_sports: bool, now: datetime | None = None) -> None
 def main() -> None:
     print(f"[scheduler] Started - running every 30 min between {START_HOUR:02d}:00 and {END_HOUR:02d}:00 (Europe/Oslo)")
     last_api_sports_sync_date = None
+    last_upcoming_analysis_date = None
     while True:
         now = datetime.now(TZ)
         if _in_window(now):
@@ -99,6 +121,9 @@ def main() -> None:
             _run([
                 sys.executable, "main.py", "--save-db",
             ])
+            if _should_analyze_upcoming(last_upcoming_analysis_date, now):
+                _analyze_upcoming(now)
+                last_upcoming_analysis_date = now.astimezone(TZ).date()
             include_api_sports = _should_sync_api_sports(
                 last_api_sports_sync_date, now
             )
