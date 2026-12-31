@@ -197,6 +197,7 @@ def link_nt_event_to_fd_match(
     event: Event,
     competition_code: str | None = None,
     window_hours: int = 4,
+    provider: str | None = None,
 ) -> dict | None:
     """
     Find the best matching fd_match for this NT event and persist the link.
@@ -210,6 +211,8 @@ def link_nt_event_to_fd_match(
         contributes a +0.05 bonus to the compound score.
     window_hours : int
         Half-width of the kickoff time window (default: 4).
+    provider : str, optional
+        When given, only consider matches supplied by this provider.
 
     Returns
     -------
@@ -230,6 +233,7 @@ def link_nt_event_to_fd_match(
         conn, utc_str,
         window_hours=window_hours,
         competition_code=competition_code,
+        provider=provider,
     )
 
     if not candidates:

@@ -19,9 +19,8 @@ services:
     restart: unless-stopped
 
   dutching:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/steinarts/dutching:${IMAGE_TAG:?IMAGE_TAG must be set}
+
     container_name: dutching-analyzer
     command: sh -c "python scripts/init_db.py && python scripts/scheduler.py"
     environment:
@@ -43,9 +42,8 @@ services:
     restart: unless-stopped
 
   dashboard:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/steinarts/dutching:${IMAGE_TAG:?IMAGE_TAG must be set}
+
     container_name: dutching-dashboard
     command: python dashboard/app.py --host 0.0.0.0 --port 5001
     depends_on:
