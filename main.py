@@ -107,7 +107,7 @@ def main() -> None:
 
     print_summary(all_findings, min_edge=args.min_edge, max_edge=args.max_edge)
 
-    if args.save_db is not None and all_findings:
+    if args.save_db is not None:
         _persist(args.save_db or None, events, all_findings)
 
 
@@ -124,7 +124,10 @@ def _persist(database_url: str | None, events, findings) -> None:
             findings = enrich_findings_negbin(conn, findings)
             findings = apply_negbin_k_filter(findings)
             save_findings_batch(conn, findings)
-        print(f"Saved {len(findings)} finding(s) to PostgreSQL")
+        print(
+            f"Saved {len(events)} event(s) and "
+            f"{len(findings)} finding(s) to PostgreSQL"
+        )
     except Exception as exc:
         print(f"Warning: could not save to database: {exc}", file=sys.stderr)
 
